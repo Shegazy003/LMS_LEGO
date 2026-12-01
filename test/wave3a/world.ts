@@ -231,6 +231,8 @@ export function normaliseLearner(doc: string, n: Normalise): string {
   d = cut(d, byId('nav-todo'));
   // LMS redesign R1a (UX-99, as UX-31): no ring or progress in a preview; the learner's decorative ring leaves the comparison.
   d = d.replace(/<span class="ring" aria-hidden="true">[\s\S]*?<\/span>/g, '');
+  // LMS redesign R2 (UX-108, AT-R2.4c, as UX-31): the learner's empty row ring is decorative and never in a preview.
+  d = d.replace(/<span class="ring0" aria-hidden="true"><\/span>/g, '');
   return d;
 }
 

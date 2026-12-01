@@ -16,11 +16,12 @@ const CH2_LESSONS = [ID.l21, ID.l22];
 const at = (ms: number) => new Date(ms).toISOString();
 
 /** Wave 4's line naming a chapter, with the count left. */
-const orderLine = (title: string, left: number) => textOf(EN('lockedReason', {
+// LMS redesign R2 (PIL-334, contract section 8, AT-R2.3): the short lock texts lockOrderShort / lockDateShort, same facts.
+const orderLine = (title: string, left: number) => textOf(EN('lockOrderShort', {
   title,
   count: left === 1 ? EN('lockedCountOne', { lesson: EN('lesson').toLocaleLowerCase('en') }) : EN('lockedCount', { n: String(left) }),
 }));
-const dateLine = (date: string) => EN('openedOn', { date: shown(date) });
+const dateLine = (date: string) => EN('lockDateShort', { date: shown(date) });
 
 /** W8-a in order at 2026-12-09 noon, Salma with Ch1 done (marked before the day). */
 async function inOrderWorld(atMs = AT8.d9): Promise<W8World> {

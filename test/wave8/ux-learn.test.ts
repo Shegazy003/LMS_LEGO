@@ -85,7 +85,7 @@ describe('UX-88 outline date lock, both reasons, hidden absent, counter', { conc
     const ch5 = chapters.find((c) => c.id === ID.ch5)!;
     assert.ok(ch5.tag, 'Ch5 (empty): the tag');
     assert.deepEqual(ch5.reasons.map((r) => r.kind), ['date'], 'Ch5 (empty): the date line only');
-    assert.equal(ch5.reasons[0].text, t('openedOn', { date: shown('2026-12-10') }));
+    assert.equal(ch5.reasons[0].text, t('lockDateShort', { date: shown('2026-12-10') })); // R2 AT-R2.3
     assert.ok(!html.includes(ID.ch3), 'nothing of Ch3: no id, no gap element');
     assert.equal((html.match(/<details class="card fold/g) ?? []).length, 4, 'exactly four chapter blocks');
     const lesson = (await got(omar, `${S}/read/${ID.l11}`)).html;
@@ -129,9 +129,9 @@ describe('UX-89 date-locked lesson page', { concurrency: false }, () => {
       });
       assert.equal(v.title, 'Halves and quarters', `${lang}: the title`);
       assert.ok(v.tag.includes(t('lockedTag')), `${lang}: the Locked tag`);
-      assert.equal(v.reason, t('openedOn', { date: shown('2026-12-10', lang) }), `${lang}: the reason`);
+      assert.equal(v.reason, t('lockDateShort', { date: shown('2026-12-10', lang) }), `${lang}: the reason (R2 AT-R2.3: lockDateShort)`);
       assert.equal(v.firstAfter, 'back-to-subject', `${lang}: Back to <subject> is the first focusable item after the heading`);
-      assert.equal(v.back, t('quizBackToSubject', { subjectTitle: 'Mathematics' }), `${lang}: "Back to Mathematics"`);
+      assert.equal(v.back, t('backToSubject', { title: 'Mathematics' }), `${lang}: "Back to Mathematics" (R2 contract section 8: backToSubject)`);
       assert.equal(v.material, 0, `${lang}: no material, file link or done form in the markup`);
       if (lang === 'ar') await shot(k.page, 'UX-89-phone');
       await k.ctx.close();
@@ -143,7 +143,8 @@ describe('UX-89 date-locked lesson page', { concurrency: false }, () => {
     const k = await browserAs(x.browser, x.w, OMAR, { lang: 'en' });
     await go(k.page, x.w, `${S}/read/${ID.l21}`);
     const v = await k.page.evaluate(() => ({
-      kinds: [...document.querySelectorAll('#lock-reason > .lock-reason')].map((e) => e.getAttribute('data-reason') ?? 'order'),
+      // R2: the lines sit in one .lock-reasons wrapper.
+      kinds: [...document.querySelectorAll('#lock-reason .lock-reasons > .lock-reason')].map((e) => e.getAttribute('data-reason') ?? 'order'),
       first: (() => {
         const h1 = document.querySelector('#locked-lesson h1')!;
         return [...document.querySelectorAll('a[href], button')].find((e) => h1.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING)?.id;
@@ -268,7 +269,8 @@ describe('UX-93 wording in 3 kits x 2 languages (learner keys openedOn and openN
           const c = await w.as(SALMA, lang);
           const pages = [(await got(c, outlinePath)).html, (await got(c, `${S}/read/${ID.l21}`)).html, (await got(c, S)).html];
           const text = textOf(pages.join('\n'));
-          for (const [key, vars] of [['openedOn', { date: shown('2026-12-10', lang) }], ['openNext', { title: 'Fractions', date: shown('2026-12-10', lang) }]] as const) {
+          // R2 AT-R2.3: the outline and the locked page carry the short date line lockDateShort in place of openedOn.
+          for (const [key, vars] of [['lockDateShort', { date: shown('2026-12-10', lang) }], ['openNext', { title: 'Fractions', date: shown('2026-12-10', lang) }]] as const) {
             assert.ok(text.includes(t(key, vars)), `${kit} ${lang}: ${key} renders: ${t(key, vars)}`);
           }
           assert.ok(!/\{[a-zA-Z]+\}/.test(text), `${kit} ${lang}: no {placeholder} left`);

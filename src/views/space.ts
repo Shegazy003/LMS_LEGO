@@ -23,15 +23,14 @@ export interface SpaceView {
 }
 
 /** What a learner page drawn as a preview carries (wave 3a, section 7.2):
- * where its learner links lead, the `from` they keep, and the banner and
- * bottom line around the page. */
+ * where its learner links lead, the `from` they keep, and the banner (LMS
+ * redesign R2: the first element of main; no bottom line). */
 export interface PreviewFrame {
   /** The preview's own base address: /s/<space>/preview, or /owner/spaces/<space>/preview. */
   base: string;
   /** The checked `from` value every preview link carries unchanged (none for the owner). */
   from: string | null;
   banner: Html;
-  end: Html;
 }
 
 /** The reason sentence's id: every inert control is described by it (UX-19). */

@@ -93,6 +93,23 @@ async function signIn(url: string, who: Person): Promise<Client> {
 
 /** The request list on a product already holding the world, its clock pinned (`url`: the router's own address). */
 export async function captureOn(url: string, settle: () => Promise<void>): Promise<Captured[]> {
+  // The list's done press is stamped with the mark clock, and the home's "continue" follows the newest mark: pinned
+  // before the world's seeded mark (2026-11-30T10:00Z), as when the fixtures were written on 26 Nov 2026; on the
+  // real clock the capture changed on 30 Nov 2026 for every build (found in LMS redesign R2, PIL-334).
+  const markClock = (atMs: number | null) => fetch(url + '/__test/mark-clock', { method: 'POST', headers: { 'content-type': 'application/json', origin: url }, body: JSON.stringify({ atMs }) });
+  const pinned = await markClock(MARK_CLOCK);
+  if (pinned.status !== 200) throw new Error(`the mark clock is pinned (${pinned.status})`);
+  try {
+    return await captureList(url, settle);
+  } finally {
+    await markClock(null);
+  }
+}
+
+/** The time of the list's done press (the fixtures' writing day, before the seeded mark). */
+export const MARK_CLOCK = Date.parse('2026-11-26T13:00:00.000Z');
+
+async function captureList(url: string, settle: () => Promise<void>): Promise<Captured[]> {
   const clients = new Map<string, Client>();
   for (const who of [SALMA, OMAR, MONA, RANA, AMAL, HADEER, OWNER8]) clients.set(who.key, await signIn(url, who));
   const out: Captured[] = [];

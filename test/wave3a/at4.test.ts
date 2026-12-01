@@ -24,22 +24,19 @@ async function ok(c: Client, path: string, what: string): Promise<string> {
   return res.text();
 }
 
-/** AT-4.1: the banner first in the body, the bottom line last, each in the page's language. */
+/** AT-4.1: the banner first, in the page's language. LMS redesign R2 (contract section 5, UX-18 row; AT-R2.4a/b, UX-113): the banner is
+ * the first element of `main` (it was the first of the body) and there is no bottom box; the rest of the check is unchanged. */
 function framed(doc: string, lang: 'ar' | 'en', path: string): void {
-  const body = doc.slice(doc.indexOf('<body'));
-  const first = /^<body[^>]*>\s*(<[^>]+>)/.exec(body)?.[1] ?? '';
-  assert.ok(/\bid="preview-banner"/.test(first), `${path}: the banner is the first element of the body (found ${first})`);
+  const main = doc.slice(doc.indexOf('<main'));
+  const first = /^<main[^>]*>\s*(<[^>]+>)/.exec(main)?.[1] ?? '';
+  assert.ok(/\bid="preview-banner"/.test(first), `${path}: the banner is the first element of main (found ${first})`);
   const banner = element(doc, /<section\b[^>]*\bid="preview-banner"[^>]*>/)!;
   assert.ok(banner.html.includes(`lang="${lang}"`) && banner.html.includes(`dir="${lang === 'ar' ? 'rtl' : 'ltr'}"`), `${path}: banner lang and dir`);
   const text = inline(banner.html);
   for (const key of ['previewTag', 'previewInert', 'previewBack'] as const) assert.ok(text.includes(word(lang, key)), `${path}: banner has ${key}`);
-  assert.ok(text.includes(word(lang, 'previewBanner', { learner: word(lang, 'learner') })), `${path}: the banner sentence`);
+  assert.ok(text.includes(word(lang, 'previewFrameLine', { learner: word(lang, 'learner') })), `${path}: the banner line (R2: Preview: {learner} view)`);
   assert.ok(/id="preview-scope"/.test(banner.html), `${path}: the scope line`);
-  const end = element(doc, /<div\b[^>]*\bid="preview-end"[^>]*>/);
-  assert.ok(end, `${path}: the bottom line`);
-  assert.ok(inline(end.html).includes(word(lang, 'previewEnd')) && /id="preview-back-end"/.test(end.html), `${path}: "End of the preview page." with Back`);
-  const after = doc.slice(end.end).replace(/<script[\s\S]*?<\/script>/g, '');
-  assert.ok(!/<(a|button|p|section|div|main|nav)\b/.test(after), `${path}: nothing after the bottom line`);
+  assert.ok(!/id="preview-(end|back-end)"/.test(doc), `${path}: no bottom box (R2, UX-113)`);
 }
 
 describe('W3a AT-4 clearly a preview, and the way back', { concurrency: false }, () => {
@@ -126,7 +123,8 @@ describe('W3a AT-4 clearly a preview, and the way back', { concurrency: false },
         for (let step = 0; step < 4; step++) {
           const doc = await ok(c, path, `${origin} step ${step}`);
           assert.equal(hrefOf(doc, 'preview-back'), origin, `${origin} step ${step}: top Back`);
-          assert.equal(hrefOf(doc, 'preview-back-end'), origin, `${origin} step ${step}: bottom Back`);
+          // LMS redesign R2 (UX-18 row, UX-113): no bottom box, so no bottom Back.
+          assert.equal(hrefOf(doc, 'preview-back-end'), undefined, `${origin} step ${step}: no bottom Back`);
           const next = hrefs(doc).find((h) => h.includes('/preview') && h.split('#')[0] !== path && !h.endsWith('/logo'));
           if (!next) break;
           path = next.split('#')[0];

@@ -233,9 +233,11 @@ async function same(p: Pair, who: Who, method: 'GET' | 'POST', path: string, out
   const cut = (teacher ? dueCut.replace(OPENING_CARD, '') : dueCut).replace(QUIZ_CARD, '');
   if (cut !== dueCut && !teacher) problems.push('a quiz card on a page that is not a teacher page');
   if (cut !== bb) problems.push(`another body ${firstDifference(bb, cut)}`);
-  // Wave 5's announcement blocks, byte-identical (AT-4.1b): compared on both sides.
-  const annB = annBlock(bb);
-  const annC = annBlock(cut);
+  // Wave 5's announcement blocks, byte-identical (AT-4.1b): compared on both sides. LMS redesign R2 (PIL-334): the subject page
+  // is one token in the compared body (test/redesign/base.ts), so the block is taken from the page kept whole.
+  const keep = (body: string, url: string) => r1aNormal(d9People(body.split(url).join('[product]')), undefined, true);
+  const annB = annBlock(keep(bodyB, p.base.url));
+  const annC = annBlock(keep(bodyC, p.cand.url));
   if (annB !== annC) problems.push('another announcement block');
   out.push({ what, who: who.who, path, status: rc.status, teacher, card, ann: Boolean(annB), cards: /<ul id="my-list"/.test(bodyC), problem: problems.length ? problems.join('; ') : null, reads: { base: sb0, cand: sc0 } });
   // The crawl follows main's own links (R1a: the learner home is one token in the compared body).

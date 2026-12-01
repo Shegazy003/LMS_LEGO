@@ -154,11 +154,11 @@ describe('W4 AT-4.2 each learner\'s locks come from their own marks only', { con
       const omar = await as(w, OMAR, 'en');
       const decimals = async (c: Client) => lockOf(summaryOf(chapterHtml(await (await c.get(subjectPath(s, s.math))).text(), s.chapters.Decimals)));
       assert.equal(await decimals(salma), null, 'Salma: Decimals open');
-      assert.deepEqual(await decimals(omar), LOCKED('Opens when Chapter: Fractions is done (2 lessons left).'), 'Omar C: Decimals locked');
+      assert.deepEqual(await decimals(omar), LOCKED('Available after “Fractions” · 2 lessons left'), 'Omar C: Decimals locked');
       for (const title of ['Adding fractions', 'Comparing fractions']) assert.equal((await press(omar, s, L(w, title), 'done')).status, 303);
       assert.equal((await press(salma, s, L(w, 'Comparing fractions'), 'not-done')).status, 303);
       assert.equal(await decimals(omar), null, 'Omar C: Decimals open');
-      assert.deepEqual(await decimals(salma), LOCKED('Opens when Chapter: Fractions is done (1 lesson left).'), 'Salma: Decimals locked again');
+      assert.deepEqual(await decimals(salma), LOCKED('Available after “Fractions” · 1 lesson left'), 'Salma: Decimals locked again');
       assert.equal((await salma.get(lessonPath(s, L(w, 'Reading decimals')))).text !== undefined, true);
       assert.ok((await (await salma.get(lessonPath(s, L(w, 'Reading decimals')))).text()).includes('id="lock-reason"'), 'Salma: the locked page');
       assert.ok(!(await (await omar.get(lessonPath(s, L(w, 'Reading decimals')))).text()).includes('id="lock-reason"'), 'Omar C: the lesson');
@@ -180,7 +180,7 @@ describe('W4 AT-4.3 two roles (W4-b): Amal and Mona get locks from their own mar
       const mona = await as(w, MONA, 'en');
       const salma = await salmaFractions(w);
       const decimals = async (c: Client) => lockOf(summaryOf(chapterHtml(await (await c.get(subjectPath(s, s.math))).text(), s.chapters.Decimals)));
-      const locked = LOCKED('Opens when Chapter: Fractions is done (2 lessons left).');
+      const locked = LOCKED('Available after “Fractions” · 2 lessons left');
       assert.deepEqual(await decimals(amal), locked, 'Amal, with no mark of her own: locked (Salma\'s marks do not count)');
       assert.deepEqual(await decimals(mona), locked, 'Mona, with no mark of her own: locked');
       assert.equal(await decimals(salma), null);
@@ -233,16 +233,17 @@ describe('W4 AT-4.4 the preview shows a new learner\'s locks with preview addres
         const got = Object.fromEntries(CHAPTERS.map((title) => [title, lockOf(summaryOf(chapterHtml(html, s.chapters[title])))]));
         assert.deepEqual(got, {
           Fractions: null, 'Empty chapter': null,
-          Decimals: LOCKED('Opens when Chapter: Fractions is done (2 lessons left).'),
-          Percent: LOCKED('Opens when everything before it is done (3 lessons left).'),
-          Review: LOCKED('Opens when everything before it is done (4 lessons left).'),
+          Decimals: LOCKED('Available after “Fractions” · 2 lessons left'),
+          Percent: LOCKED('Available after “Decimals” · 3 lessons left'),
+          Review: LOCKED('Available after “Percent” · 4 lessons left'),
         }, `${person.username}: a new learner's state`);
         const goTo = goToOf(html)!;
         assert.equal(goTo.text, 'Go to: Adding fractions');
         assert.ok(goTo.href.startsWith(`${base}/read/${L(w, 'Adding fractions')}`), `${person.username}: Go to is a preview address (${goTo.href})`);
         // The locked lesson's preview: the locked page, with preview addresses and no material.
-        assert.deepEqual(lockOf(page.slice(page.indexOf('<main'))), LOCKED('Opens when Chapter: Fractions is done (2 lessons left).'));
-        assert.ok(goToOf(page)!.href.startsWith(`${base}/read/${L(w, 'Adding fractions')}`), 'the locked page\'s Go to is a preview address');
+        assert.deepEqual(lockOf(page.slice(page.indexOf('<main'))), LOCKED('Available after “Fractions” · 2 lessons left'));
+        // LMS redesign R2 (P6, UX-112): the locked page has one button, to the subject page; no Go to.
+        assert.equal(goToOf(page), null, 'the locked page has no Go to (R2)');
         assert.ok(/<a id="back-to-outline"[^>]*href="\/s\/[^"]+\/preview\/learn\//.test(page), 'Back to the outline is a preview address');
         for (const absent of ['id="items"', 'Tenths and hundredths', '/file/', 'id="done-state"']) assert.ok(!page.includes(absent), `no ${absent}`);
         assert.ok(page.includes('id="preview-banner"'), 'with the preview banner');

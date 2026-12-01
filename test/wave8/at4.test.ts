@@ -162,9 +162,9 @@ describe('W8 AT-4.5 every new string renders in all three kits in English and Ar
           const c = await w.as(SALMA, lang);
           const outline = (await got(c, `${S}/learn/${ID.math}?open=all`)).html;
           const ch2 = outlineOf(outline).find((x) => x.id === ID.ch2)!;
-          assert.deepEqual(ch2.reasons.map((r) => r.text), [t('openedOn', { date: s4('2026-12-10', lang) })], `${kit} ${lang}: openedOn on the outline`);
+          assert.deepEqual(ch2.reasons.map((r) => r.text), [t('lockDateShort', { date: s4('2026-12-10', lang) })], `${kit} ${lang}: lockDateShort on the outline (R2 AT-R2.3)`);
           const page = (await got(c, `${S}/read/${ID.l21}`)).html;
-          assert.ok(textOf(page).includes(t('openedOn', { date: s4('2026-12-10', lang) })), `${kit} ${lang}: openedOn on the locked page`);
+          assert.ok(textOf(page).includes(t('lockDateShort', { date: s4('2026-12-10', lang) })), `${kit} ${lang}: lockDateShort on the locked page (R2 AT-R2.3)`);
           const home = (await got(c, S)).html;
           const next = t('openNext', { title: 'Fractions', date: s4('2026-12-10', lang) });
           assert.equal(cardOf(home).next, next, `${kit} ${lang}: openNext on the card`);

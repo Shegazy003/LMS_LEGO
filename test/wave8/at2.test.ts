@@ -55,7 +55,7 @@ describe('W8 AT-2.1 at 2026-12-09T23:59:59.999Z Salma meets the shown-locked col
     for (const id of [ID.ch2, ID.ch5]) {
       const ch = chapters.find((x) => x.id === id)!;
       assert.ok(ch.locked && ch.tag, `outline ${id}: the "Locked" tag`);
-      assert.deepEqual(ch.reasons, [{ kind: 'date', text: EN('openedOn', { date: shown('2026-12-10') }) }], `outline ${id}: the date line only (Open in order off)`);
+      assert.deepEqual(ch.reasons, [{ kind: 'date', text: EN('lockDateShort', { date: shown('2026-12-10') }) }] /* R2 AT-R2.3: lockDateShort */, `outline ${id}: the date line only (Open in order off)`);
     }
     assert.deepEqual(chapters.find((x) => x.id === ID.ch2)!.lessons, CH2_LESSONS.map((id) => ({ id, link: false })), 'outline: Ch2\'s lessons listed without links');
     for (const id of [ID.ch1, ID.ch4]) assert.ok(!chapters.find((x) => x.id === id)!.locked, `outline ${id}: open`);
@@ -65,7 +65,7 @@ describe('W8 AT-2.1 at 2026-12-09T23:59:59.999Z Salma meets the shown-locked col
       const page = await got(c, lessonPath(id));
       assert.equal(page.status, 200, `lesson ${id}: the locked page (200)`);
       assert.match(page.html, /<section id="locked-lesson"/, `lesson ${id}: the locked page`);
-      assert.equal(textOf(/<p id="lock-reason"[^>]*>([\s\S]*?)<\/p>/.exec(page.html)?.[1] ?? ''), EN('openedOn', { date: shown('2026-12-10') }), `lesson ${id}: the reason "Opens on 2026-12-10."`);
+      assert.equal(textOf(/<p id="lock-reason"[^>]*>([\s\S]*?)<\/p>/.exec(page.html)?.[1] ?? ''), EN('lockDateShort', { date: shown('2026-12-10') }), `lesson ${id}: (R2 AT-R2.3: lockDateShort) the reason "Opens on 2026-12-10."`);
       assert.ok(!/id="items"|id="done-state"|id="done-control"|\/file\//.test(page.html), `lesson ${id}: no material, file link or done block`);
     }
     const hidden = await view(c, 'GET', lessonPath(ID.l31), undefined, ID.l31);

@@ -16,7 +16,7 @@ import {
   ADMIN, AT, HADEER, KARIM5, LOAD_LEARNER, NOUR6, SALMA, as, browserAs, closeWave6, dPlus, go, home, press, storedAt, subjectPath, uxShot,
   wave6World, withW5a, withW5d, withW6b, words, WIDTHS, YARA6, type W6a, type Wave1World, type Width,
 } from './world.ts';
-import { dueLinesOf, stripOf, todoOf, todoPath, withW6d, withW6e } from './todo.ts';
+import { dueLinesOf, outlineTagWords, stripOf, todoOf, todoPath, withW6d, withW6e } from './todo.ts';
 import { showDate } from '../../src/format.ts';
 
 // LMS redesign R1a (contract c63f0eed section 5, UX-34/UX-54/UX-62 and UX-62/UX-63 rows): the full block is the to-do page's
@@ -237,28 +237,30 @@ describe('UX-63 due lines in the outline', { concurrency: false }, () => {
     for (const [lang, width] of [['ar', 'phone'], ['en', 'desktop']] as const) {
       const k = await open(browser, w, SALMA, `${subjectPath(s, s.math)}?open=${a.practice}`, { lang, width });
       const page = k.page;
-      const lines = await page.$$eval('.due-line', (ls) => ls.map((l) => {
+      // LMS redesign R2 (product-contract section 5, rule register UX-62/UX-63 row): the outline's due lines are S6 tags (colour +
+      // icon + words, late before today unless done); wave 6's "no late word or colour" clause is replaced by that row. Same facts:
+      // one tag per dated item, after its title, its ISO day in `datetime` (a "due today" tag says today).
+      const lines = await page.$$eval('#outline .rt > .tag, #outline summary .head > .tag', (ls) => ls.map((l) => {
         const time = l.querySelector('time');
         const host = l.closest('li, summary')!;
-        const title = host.querySelector('a, bdi.title, .title');
+        const title = host.querySelector('a, bdi.title, .title, .lock-item');
+        const done = host.matches('li') ? host.classList.contains('is-done') : Boolean(host.querySelector('[data-done="chapter"]'));
         return {
-          text: l.textContent?.trim(), datetime: time?.getAttribute('datetime'), timeText: time?.textContent, dir: time?.closest('[dir]')?.getAttribute('dir'),
+          text: l.textContent?.trim(), state: l.classList.contains('late') ? 'late' : l.classList.contains('today') ? 'today' : 'due', done,
+          datetime: time?.getAttribute('datetime') ?? null, timeText: time?.textContent, icon: Boolean(l.querySelector('svg[aria-hidden="true"]')),
           after: title ? Boolean(title.compareDocumentPosition(l) & Node.DOCUMENT_POSITION_FOLLOWING) : false,
-          color: getComputedStyle(l).color,
         };
       }));
       const dated = Object.entries(a.dates).filter(([name, d]) => d && name !== 'L7' && name !== 'G1').length;
-      assert.equal(lines.length, dated, `${lang}: one line per dated lesson and chapter (${dated}; the removed L7 is not shown, G1 is Arabic grammar's)`);
+      assert.equal(lines.length, dated, `${lang}: one tag per dated lesson and chapter (${dated}; the removed L7 is not shown, G1 is Arabic grammar's)`);
       for (const l of lines) {
-        // R1a (UX-16a row): the date as S4 shows it, Latin digits, in the page's direction; the ISO day stays in `datetime`.
-        assert.equal(l.text, words('school', lang)('dueOn', { date: showDate(l.datetime!, lang, TODAY) }), `${lang}: dueOn with the date`);
-        assert.ok(/^\d{4}-\d{2}-\d{2}$/.test(l.datetime ?? '') && l.timeText === showDate(l.datetime!, lang, TODAY) && l.dir === (lang === 'ar' ? 'rtl' : 'ltr'), `${lang}: <time datetime> with the S4 date (${l.timeText}, ${l.dir})`);
-        assert.ok(l.after, `${lang}: after its title`);
+        const iso = l.datetime ?? TODAY;
+        assert.equal(l.state, l.done || iso > TODAY ? 'due' : iso === TODAY ? 'today' : 'late', `${lang}: the S6 state for ${iso}${l.done ? ' (done)' : ''}`);
+        assert.equal(l.text, outlineTagWords(words('school', lang), lang, iso, TODAY, l.done), `${lang}: the S6 words with the S4 day`);
+        if (l.state !== 'today') assert.ok(/^\d{4}-\d{2}-\d{2}$/.test(l.datetime ?? '') && !/\d{4}-\d{2}-\d{2}/.test(l.timeText ?? ''), `${lang}: <time datetime> with the S4 day (${l.timeText})`);
+        assert.ok(l.icon && l.after, `${lang}: an icon, after its title`);
       }
-      assert.equal(new Set(lines.map((l) => l.color)).size, 1, `${lang}: the same colour for past and future dates`);
-      assert.equal(lines[0].color, 'rgb(87, 96, 106)', `${lang}: the secondary text style`);
-      const text = await page.innerText('main');
-      assert.ok(!text.includes(UI[lang].todoOverdue.split('(')[0].trim()), `${lang}: no late word in the outline`);
+      assert.ok(lines.some((l) => l.state === 'late') && lines.some((l) => l.state === 'due'), `${lang}: past and future dates each with their own state`);
       await uxShot(page, lang === 'ar' ? 'UX-63-phone-ar' : 'UX-63-desktop-en');
       await k.ctx.close();
     }
@@ -299,12 +301,12 @@ describe('UX-64 Arabic, mixed text and kit words for the learner pages (three ki
             for (const kind of kinds) assert.ok([words(sp.kit, lang)('lesson'), words(sp.kit, lang)('chapter')].includes(kind), `${sp.kit} ${lang}: the kit's word (${kind})`);
           }
           // R1a (UX-16a row, S6): the block's dates are in its tags (a relative word for yesterday/today/tomorrow), the outline's as S4 shows them.
-          const dates = await page.$$eval(`${scope} ${where === 'home' ? '.tag time' : '.due-date time'}`, (ts) => ts.map((t) => ({ text: t.textContent, datetime: t.getAttribute('datetime') })));
+          const dates = await page.$$eval(`${scope} ${where === 'home' ? '.tag time' : '#outline .tag time'}`, (ts) => ts.map((t) => ({ text: t.textContent, datetime: t.getAttribute('datetime') })));
           assert.ok(dates.length > 0, `${sp.kit} ${where} ${lang}: dated items`);
           for (const d of dates) assert.ok(/^\d{4}-\d{2}-\d{2}$/.test(d.datetime ?? '') && !/\d{4}-\d{2}-\d{2}/.test(d.text ?? '') && !/[٠-٩۰-۹]/.test(d.text ?? ''), `${sp.kit} ${where} ${lang}: no ISO date shown, Latin digits (${JSON.stringify(d)})`);
           const text = where === 'home'
             ? await page.innerText('#todo')
-            : (await page.$$eval('.due-line', (ls) => ls.map((l) => l.textContent).join('\n')));
+            : (await page.$$eval('#outline .tag', (ls) => ls.map((l) => l.textContent).join('\n'))); // R2: the outline's S6 tags (rule register UX-63 row)
           const cleaned = text.replace(/\d{4}-\d{2}-\d{2}/g, ' ').replace(/[^\n·]*(Mathematics|الرياضيات|Fractions|Practice|Decimals|Percent|Review|Empty chapter|Reading|Comparing|Adding|What is|Arabic grammar|النحو)[^\n·]*/g, ' ');
           for (const [key, value] of longest(lang === 'ar' ? 'en' : 'ar')) assert.ok(!cleaned.includes(value), `${sp.kit} ${where} ${lang}: no ${lang === 'ar' ? 'English' : 'Arabic'} ${key} ("${value}")`);
           if (lang === 'ar' && where === 'home' && sp !== w.school) await uxShot(page, `UX-64-phone-ar-${sp.kit}`);
@@ -394,7 +396,7 @@ describe('UX-66 widths, targets, contrast and keyboard, learner pages', { concur
             assert.equal(await page.$eval('#todo [data-group="next"] details', (d) => (d as HTMLDetailsElement).open), true, `${lang}: the fold opens with ${key}`);
           }
         } else {
-          for (const m of await measure(page, '.due-line')) {
+          for (const m of await measure(page, '#outline .tag')) { // R2: the outline's S6 tags (rule register UX-63 row)
             if (!m.text.trim()) continue;
             assert.ok(m.contrast >= 4.5, `${lang}: ${m.selector} "${m.text.slice(0, 30)}" ${m.contrast.toFixed(2)}:1`);
           }
@@ -422,7 +424,7 @@ describe('UX-66 widths, targets, contrast and keyboard, learner pages', { concur
     }
     assert.ok(reached, 'J4: the subject\'s link is reached by Tab');
     await Promise.all([page.waitForEvent('load'), page.keyboard.press('Enter')]);
-    assert.ok((await page.$$('.due-line')).length > 0, 'J4: the outline with its due lines');
+    assert.ok((await page.$$('#outline .tag')).length > 0, 'J4: the outline with its due tags (R2: S6)');
     await k.ctx.close();
   });
 });

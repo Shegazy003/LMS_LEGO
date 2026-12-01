@@ -61,9 +61,9 @@ describe('W4 AT-2.1 first look: the order box with "Go to: Adding fractions", Fr
       assert.deepEqual(locksOn(html, s, CHAPTERS), {
         Fractions: null,
         'Empty chapter': null,
-        Decimals: LOCKED('Opens when Chapter: Fractions is done (2 lessons left).'),
-        Percent: LOCKED('Opens when everything before it is done (3 lessons left).'),
-        Review: LOCKED('Opens when everything before it is done (4 lessons left).'),
+        Decimals: LOCKED('Available after “Fractions” · 2 lessons left'),
+        Percent: LOCKED('Available after “Decimals” · 3 lessons left'),
+        Review: LOCKED('Available after “Percent” · 4 lessons left'),
       });
       // Fractions and Empty chapter are exactly today's blocks; folding is today's rule.
       for (const title of ['Fractions', 'Empty chapter']) assert.equal(chapterHtml(html, s.chapters[title]), chapterHtml(off, s.chapters[title]), `${title}: today's block`);
@@ -95,10 +95,10 @@ describe('W4 AT-2.2 what "done" means: every shown lesson of every earlier chapt
       const salma = await as(w, SALMA, 'en');
       const outlineNow = async () => (await (await salma.get(subjectPath(s, s.math))).text());
       const steps: [string | null, Record<string, string | null>, string | null][] = [
-        [null, { Decimals: 'Opens when Chapter: Fractions is done (2 lessons left).' }, 'Adding fractions'],
-        ['Adding fractions', { Decimals: 'Opens when Chapter: Fractions is done (1 lesson left).' }, 'Comparing fractions'],
-        ['Comparing fractions', { Decimals: null, Percent: 'Opens when Chapter: Decimals is done (1 lesson left).', Review: 'Opens when everything before it is done (2 lessons left).' }, 'Reading decimals'],
-        ['Reading decimals', { Percent: null, Review: 'Opens when Chapter: Percent is done (1 lesson left).' }, 'What is a percent'],
+        [null, { Decimals: 'Available after “Fractions” · 2 lessons left' }, 'Adding fractions'],
+        ['Adding fractions', { Decimals: 'Available after “Fractions” · 1 lesson left' }, 'Comparing fractions'],
+        ['Comparing fractions', { Decimals: null, Percent: 'Available after “Decimals” · 1 lesson left', Review: 'Available after “Percent” · 2 lessons left' }, 'Reading decimals'],
+        ['Reading decimals', { Percent: null, Review: 'Available after “Percent” · 1 lesson left' }, 'What is a percent'],
         ['What is a percent', { Review: null }, null],
         ['Review sheet', { Review: null }, null],
       ];
@@ -131,12 +131,12 @@ describe('W4 AT-2.2 what "done" means: every shown lesson of every earlier chapt
       assert.deepEqual(locksOn(html, s, CHAPTERS), {
         Fractions: null,
         'Empty chapter': null,
-        Decimals: LOCKED('Opens when Chapter: Fractions is done (1 lesson left).'),
-        Percent: LOCKED('Opens when everything before it is done (1 lesson left).'),
-        Review: LOCKED('Opens when everything before it is done (2 lessons left).'),
+        Decimals: LOCKED('Available after “Fractions” · 1 lesson left'),
+        Percent: LOCKED('Available after “Decimals” · 1 lesson left'),
+        Review: LOCKED('Available after “Percent” · 2 lessons left'),
       });
       const decimals = chapterHtml(html, s.chapters.Decimals);
-      assert.match(decimals, new RegExp(`<li class="is-done"><span class="tick" data-done="lesson">[\\s\\S]*?<span class="lock-item" data-lesson="${L(s, 'Reading decimals')}">`), 'Reading decimals keeps its tick, as plain text');
+      assert.match(decimals, new RegExp(`<li class="row is-done"><span class="tick" data-done="lesson">[\\s\\S]*?<span class="lock-item" data-lesson="${L(s, 'Reading decimals')}">`), 'Reading decimals keeps its tick, as plain text');
       assert.equal(inline(/<p id="done-progress"[^>]*>([\s\S]*?)<\/p>/.exec(html)![1]), 'Done: 2 of 5 lessons', 'the mark counts');
       assert.equal(orderBox(html)!.goTo!.text, 'Go to: Comparing fractions');
     } finally {
@@ -165,9 +165,9 @@ describe('W4 AT-2.3 a locked lesson by its address: the locked page (200, no-sto
     const views = async () => Number((await w.p.sql(`SELECT COUNT(*) AS n FROM lesson_view WHERE space_id = '${s.id}'`))[0].n);
     const before = await views();
     const cases: [string, string][] = [
-      ['Reading decimals', 'Opens when Chapter: Fractions is done (2 lessons left).'],
-      ['What is a percent', 'Opens when everything before it is done (3 lessons left).'],
-      ['Review sheet', 'Opens when everything before it is done (4 lessons left).'],
+      ['Reading decimals', 'Available after “Fractions” · 2 lessons left'],
+      ['What is a percent', 'Available after “Decimals” · 3 lessons left'],
+      ['Review sheet', 'Available after “Percent” · 4 lessons left'],
     ];
     const outline = await (await salma.get(subjectPath(s, s.math))).text();
     for (const [title, reason] of cases) {
@@ -176,15 +176,15 @@ describe('W4 AT-2.3 a locked lesson by its address: the locked page (200, no-sto
       assert.equal(res.headers.get('cache-control'), 'no-store', `${title}: no-store`);
       const html = await res.text();
       const main = html.slice(html.indexOf('<main'));
-      // In DOM order: trail, title, tag, reason, Go to, Back to the outline.
-      const order = ['id="trail"', 'id="lesson-title"', 'id="lock-tag"', 'id="lock-reason"', 'id="go-to"', 'id="back-to-outline"'].map((m) => main.indexOf(m));
-      assert.ok(order.every((x, i) => x > 0 && (i === 0 || x > order[i - 1])), `${title}: trail, title, tag, reason, Go to, back, in this order (${order})`);
+      // In DOM order: trail, title, tag, reason, Back. LMS redesign R2 (P6, UX-112): one button to the subject page, no Go to.
+      const order = ['id="trail"', 'id="lesson-title"', 'id="lock-tag"', 'id="lock-reason"', 'id="back-to-outline"'].map((m) => main.indexOf(m));
+      assert.ok(order.every((x, i) => x > 0 && (i === 0 || x > order[i - 1])), `${title}: trail, title, tag, reason, back, in this order (${order})`);
       assert.equal(inline(/<h1 id="lesson-title"[^>]*>([\s\S]*?)<\/h1>/.exec(main)![1]), title);
       assert.deepEqual(lockOf(main), LOCKED(reason), `${title}: the tag and its own chapter's reason`);
       const chapter = Object.entries(s.chapters).find(([, id]) => outline.includes(`data-chapter="${id}"`) && chapterHtml(outline, id).includes(`data-lesson="${L(s, title)}"`))![0];
       assert.equal(lockOf(summaryOf(chapterHtml(outline, s.chapters[chapter])))!.reason, reason, `${title}: exactly the reason on the outline`);
-      assert.deepEqual(goToOf(main), { text: 'Go to: Adding fractions', href: lessonPath(s, L(s, 'Adding fractions')) });
-      assert.equal(inline(/<a id="back-to-outline"[^>]*>([\s\S]*?)<\/a>/.exec(main)![1]), 'Back to the outline');
+      assert.equal(goToOf(main), null, `${title}: no Go to (R2, P6)`);
+      assert.equal(inline(/<a id="back-to-outline"[^>]*>([\s\S]*?)<\/a>/.exec(main)![1]), 'Back to “Mathematics”');
       for (const absent of ['id="items"', 'class="body"', 'id="done-state"', 'id="done-control"', 'id="next-lesson"', 'id="previous-lesson"', 'id="next-locked"', '/file/', 'Note', 'Tenths and hundredths', 'Decimals sheet', 'Out of a hundred', 'All of it once more']) {
         assert.ok(!main.includes(absent), `${title}: no ${absent} (no intro, material, material title, done block, Next or Previous)`);
       }
@@ -249,7 +249,7 @@ describe('W4 AT-2.4 the lesson end around a lock: Next into a locked chapter is 
     const block = /<div id="next-locked" class="next-locked">([\s\S]*?)<\/div>/.exec(on)?.[1] ?? '';
     assert.ok(block, 'the plain Next line');
     assert.equal(inline(/<span class="line1">([\s\S]*?)<\/span>/.exec(block)![1]), 'Next: Reading decimals');
-    assert.deepEqual(lockOf(block), LOCKED('Opens when Chapter: Fractions is done (1 lesson left).'), 'the tag and the reason of the chapter it leads into');
+    assert.deepEqual(lockOf(block), LOCKED('Available after “Fractions” · 1 lesson left'), 'the tag and the reason of the chapter it leads into');
     assert.ok(!/<a\b|<button\b|tabindex/.test(block), 'not a link, not a control, not focusable');
     for (const id of ['previous-lesson', 'back-to-outline']) assert.equal(pick(on, id), pick(off, id), `${id}: today's`);
     // "Mark as done": wave 2's status sentence, and Next is today's link with the chapter on its second line.
@@ -313,13 +313,14 @@ describe('W4 AT-2.6 kits and languages: the order line, the reasons and the coun
         const low = (k: 'chapter' | 'lesson') => t(k).toLocaleLowerCase(lang);
         expected[kit][lang] = {
           line: t('orderLine', { chapter: low('chapter'), lesson: low('lesson') }),
-          decimals: t('lockedReason', { title: 'Fractions', count: t('lockedCount', { n: '2' }) }),
-          percent: t('lockedLater', { count: t('lockedCount', { n: '3' }) }),
+          // LMS redesign R2 (AT-R2.3, R2-A): the short texts; Percent names the chapter right before it.
+          decimals: t('lockOrderShort', { title: 'Fractions', count: t('lockedCount', { n: '2' }) }),
+          percent: t('lockOrderShort', { title: 'Decimals', count: t('lockedCount', { n: '3' }) }),
         };
       }
     }
-    assert.equal(expected.company.en.decimals, 'Opens when Module: Fractions is done (2 sessions left).');
-    assert.equal(expected.university.en.decimals, 'Opens when Unit: Fractions is done (2 lectures left).');
+    assert.equal(expected.company.en.decimals, 'Available after “Fractions” · 2 sessions left');
+    assert.equal(expected.university.en.decimals, 'Available after “Fractions” · 2 lectures left');
     assert.equal(expected.school.en.line, 'Open in order: each chapter opens when every lesson before it is marked done.');
     for (const space of [w.school, w.company, w.university]) {
       await setOrder(w, true, { space });

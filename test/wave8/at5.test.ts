@@ -377,12 +377,23 @@ describe('W8 AT-5.2 (W8-1b) every 3.4 request makes at most a41f7d8\'s D1 statem
         // learner's subjects (any age, as the subject page shows them); its rows are allowed on top, nothing else (budget: AT-R1a.6a).
         const LATEST_ANN = /PARTITION BY n\.subject_id ORDER BY n\.created_at DESC/;
         const rowsAnn = await rowsReadOnLocalD1(fresh, reads(cand).map((l) => l.filter((s) => LATEST_ANN.test(s.sql))));
+        // LMS redesign R2 (S13, no new statement): the subject-row read also names the teacher for the band (UX-107) and the
+        // outline read each lesson's material kinds (UX-108), each by one subquery; only the rows those two subqueries read
+        // are allowed on top: the reads' rows minus the same reads with the subqueries taken out.
+        const R2_SUBQUERIES = [
+          [/\(SELECT u\.display_name FROM user u WHERE u\.id = s\.publisher_user_id\) AS publisher_name/, 'NULL AS publisher_name'],
+          [/\(SELECT group_concat\(DISTINCT m\.kind\) FROM material m WHERE [^()]*\) AS kinds/, 'NULL AS kinds'],
+        ] as const;
+        const r2Reads = reads(cand).map((l) => l.filter((s) => R2_SUBQUERIES.some(([re]) => re.test(s.sql))));
+        const rowsWith = await rowsReadOnLocalD1(fresh, r2Reads);
+        const rowsWithout = await rowsReadOnLocalD1(fresh, r2Reads.map((l) => l.map((s) => ({ ...s, sql: R2_SUBQUERIES.reduce((q, [re, to]) => q.replace(re, to), s.sql) }))));
         rmSync(fresh, { force: true });
         const lines: string[] = [];
         for (let i = 0; i < cand.length; i++) {
-          lines.push(`${cand[i].label}: ${cand[i].stmts.length}/${base[i].stmts.length} statements, ${rowsCand[i]}/${rowsBase[i]} rows read (${rowsAnn[i]} by the latest-announcement read)`);
+          const r2 = rowsWith[i] - rowsWithout[i];
+          lines.push(`${cand[i].label}: ${cand[i].stmts.length}/${base[i].stmts.length} statements, ${rowsCand[i]}/${rowsBase[i]} rows read (${rowsAnn[i]} by the latest-announcement read, ${r2} by R2's teacher and material-kinds subqueries)`);
           assert.ok(cand[i].stmts.length <= base[i].stmts.length, `${cand[i].label}: ${cand[i].stmts.length} statements, a41f7d8 ${base[i].stmts.length}`);
-          assert.ok(rowsCand[i] <= rowsBase[i] + rowsAnn[i], `${cand[i].label}: ${rowsCand[i]} rows read, a41f7d8 ${rowsBase[i]} (+${rowsAnn[i]} latest-announcement rows allowed)`);
+          assert.ok(rowsCand[i] <= rowsBase[i] + rowsAnn[i] + r2, `${cand[i].label}: ${rowsCand[i]} rows read, a41f7d8 ${rowsBase[i]} (+${rowsAnn[i]} latest-announcement and +${r2} R2 subquery rows allowed)`);
           for (const s of cand[i].stmts) assert.ok(s.params.length <= 100, `${cand[i].label}: at most 100 bound parameters (${s.params.length})`);
         }
         t.diagnostic(`AT-5.2 candidate/a41f7d8 per request:\n${lines.join('\n')}`);

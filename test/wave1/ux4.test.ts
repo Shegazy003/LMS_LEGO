@@ -6,6 +6,8 @@
 // reverse. Next's first line "Next: <title>"; when crossing chapters a second
 // line "<chapter>: <chapter title>" inside the same link. Arrows are
 // decorative (aria-hidden). The place "<lesson> N / M" is under the title.
+// LMS redesign R2 (UX-111): on a computer (from 960 px) the block sits in the side column beside the
+// materials, Next above Previous; re-baselined from 'after the last material, side by side' for desktop only.
 // Screenshots: the standard set, on "Comparing fractions" (its Next crosses into Decimals).
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -55,16 +57,18 @@ describe('UX-4 next and previous at the end of the lesson', { concurrency: false
         return {
           label: nav.getAttribute('aria-label'), next: box('#next-lesson'), prev: box('#previous-lesson'), navWidth: nav.getBoundingClientRect().width,
           nextArrow: arrow('#next-lesson'), prevArrow: arrow('#previous-lesson'), lines, afterItems: nav.getBoundingClientRect().top >= items.bottom,
+          besideItems: nav.getBoundingClientRect().top >= items.top - 1 && (nav.getBoundingClientRect().right <= items.left + 1 || nav.getBoundingClientRect().left >= items.right - 1),
           placeUnderTitle: place.top >= head.bottom - 1,
         };
       });
       assert.equal(m.label, t('lessonNav'));
-      assert.ok(m.afterItems, 'after the last material');
+      if (width === 'desktop') assert.ok(m.besideItems, 'desktop: beside the materials (R2 UX-111)');
+      else assert.ok(m.afterItems, 'after the last material');
       assert.ok(m.placeUnderTitle, 'the place is under the title');
       assert.ok(m.next.height >= 44 && m.prev.height >= 44, `large targets (${m.next.height}, ${m.prev.height})`);
-      if (width === 'phone') {
-        assert.ok(m.next.bottom <= m.prev.top + 1, 'phone: Next above Previous');
-        assert.ok(m.next.width >= m.navWidth - 1 && m.prev.width >= m.navWidth - 1, 'phone: full width');
+      if (width !== 'tablet') {
+        assert.ok(m.next.bottom <= m.prev.top + 1, `${width}: Next above Previous`);
+        assert.ok(m.next.width >= m.navWidth - 1 && m.prev.width >= m.navWidth - 1, `${width}: full width`);
       } else {
         assert.ok(Math.abs(m.next.top - m.prev.top) < 2, `${width}: side by side`);
         if (lang === 'ar') assert.ok(m.next.right <= m.prev.left + 1, 'Arabic: Next on the left, Previous on the right');
