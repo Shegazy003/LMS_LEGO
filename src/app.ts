@@ -1183,7 +1183,7 @@ app.get('/s/:spaceId/preview/read/:lessonId', async (c) => {
   // LMS wave 4 (section 5.5): in a subject in order, a lesson a new learner cannot open yet is the locked page, with preview addresses (wave 8: also by date).
   const locks = newLearnerLocks(subject, parts, today);
   const reason = locks?.locked.get(lesson.chapter_id);
-  if (locks && reason) return page(c, lockedLessonPage(t, lang, view, { subject, lesson, reason, locks }));
+  if (locks && reason) return page(c, lockedLessonPage(t, lang, view, { subject, lesson, reason, locks, steps: lessonSequence(parts) }));
   const materials = await lessonMaterials(db, space.id, lesson.id);
   const steps = lessonSequence(parts);
   const place = { steps, index: Math.max(0, steps.findIndex((s) => s.id === lesson.id)) };
@@ -1283,7 +1283,7 @@ app.get('/s/:spaceId/read/:lessonId', async (c) => {
   // LMS wave 4 (section 5.4) and wave 8 (C1): a lesson of a chapter locked by order or by date is the locked page (200): no material is read, no open recorded, no done block.
   const locks = order ? order.locks : asLearner ? learnerChapterLocks(parts, new Set(), false, today) : null;
   const reason = locks?.locked.get(lesson.chapter_id);
-  if (locks && reason) return page(c, lockedLessonPage(t, lang, view, { subject, lesson, reason, locks }));
+  if (locks && reason) return page(c, lockedLessonPage(t, lang, view, { subject, lesson, reason, locks, steps: lessonSequence(parts) }));
   const materials = await lessonMaterials(db, space.id, lesson.id);
   // Wave 1 (section 5.1): where the lesson sits in the sequence of its subject, from the outline the subject page shows.
   const steps = lessonSequence(parts);

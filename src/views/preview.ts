@@ -4,28 +4,31 @@
 // drawn by the learner's own view functions (learn.ts, exams.ts); this file
 // only frames it. Both elements are found by their own id (N1 of section 7.3).
 //
-// The banner never uses the space's theme colour (UX-18): it is a neutral,
-// framed (dashed) region with the text tag "Preview", in the page's language,
-// named through aria-labelledby, before the top navigation landmark (UX-21).
-// Its "Back to where I was" is the first Tab stop of the page (UX-20) and the
-// bottom line's is the last. Its own styles travel inside it, so the learner
-// pages' shared stylesheet is unchanged.
+// The banner never uses the space's theme colour (UX-18), is in the page's
+// language and named through aria-labelledby; its "Back to where I was" is the
+// first Tab stop of the page (UX-20). Its own styles travel inside it, so the
+// learner pages' shared stylesheet is unchanged. LMS redesign R2: see CSS below.
 import { html, raw } from 'hono/html';
 import { dirFor, type Label, type Lang } from '../labels.ts';
+import { icon } from '../icons.ts';
+import { TAGS } from '../look.ts';
 import { sentence, type Html } from './layout.ts';
 import type { PreviewFrame } from './space.ts';
 
 /** What the scope line says (section 5). */
 export type PreviewScope = 'admin-home' | 'publisher-home' | 'admin-one' | 'publisher-one' | 'owner';
 
+// LMS redesign wave R2 (section 5 UX-18 row; ux-plan UX-113): one light banner,
+// the first element of `main`, on the date tint (never the school colour): the
+// eye icon, «معاينة: صفحة {learner}» and the existing Back as the end-preview
+// button, the page's first Tab stop (tabindex 1, R2-B: the shell before `main`
+// keeps the learner's own Tab order after it). No dashed frame, no bottom box.
+// The scope, unpublished and reason lines stay for screen readers.
 const CSS = `
-.preview-banner{margin:0;padding:10px 16px;background:#fff;color:#1b1f24;border:2px dashed #3d444d;font-size:.95rem;line-height:1.4}
-.preview-banner p{margin:0 0 4px}
-.preview-tag{display:inline-block;margin-inline-end:6px;padding:0 8px;border:2px solid #1b1f24;border-radius:6px;font-weight:700}
-.preview-banner .preview-head{font-weight:600}
-a.button.preview-back{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;margin-top:4px;background:var(--brand-strong);color:#fff}
-.preview-end{max-width:640px;margin:8px auto 24px;padding:12px 16px;border:2px dashed #3d444d;background:#fff;color:#1b1f24}
-.preview-end p{margin:0 0 8px}
+.preview-banner{display:flex;align-items:center;gap:8px;margin:0 0 12px;padding:6px 8px 6px 12px;background:${TAGS.opens.bg};color:${TAGS.opens.fg};border:0;border-radius:12px;font-size:.9rem;font-weight:600;line-height:1.35}
+.preview-banner .ico{flex:none;width:20px;height:20px}
+.preview-banner .pv-line{flex:1 1 auto;min-width:0;margin:0;overflow-wrap:anywhere}
+.preview-banner a.pv-end{flex:none;display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;max-width:55%;box-sizing:border-box;padding:4px 12px;border:1px solid currentColor;border-radius:999px;background:transparent;color:inherit;font-weight:600;text-decoration:none;text-align:center;overflow-wrap:anywhere}
 [aria-disabled=true]{cursor:not-allowed;text-decoration:none;outline:1px dashed #57606a;outline-offset:2px}
 `;
 
@@ -52,26 +55,18 @@ function scopeLine(t: Label, scope: PreviewScope): Html {
   const key = SCOPE_KEY[scope];
   const main = key === 'previewScopeOwner' ? t(key) : sentence(t, key, { subject: t('subject') });
   const publisher = scope === 'publisher-home' || scope === 'publisher-one';
-  return html`<p data-line id="preview-scope">${main}${publisher ? html` ${t('previewNoNotice')}` : ''}</p>`;
+  return html`<p data-line id="preview-scope" class="sr-only">${main}${publisher ? html` ${t('previewNoNotice')}` : ''}</p>`;
 }
 
 export function previewBanner(v: BannerInput): Html {
   const { t, lang } = v;
   const unpublished = v.unpublished
-    ? html`<p data-line id="preview-unpublished">${sentence(t, 'previewUnpublished', { learner: t('learner'), subject: t('subject') })}</p>`
+    ? html`<p data-line id="preview-unpublished" class="sr-only">${sentence(t, 'previewUnpublished', { learner: t('learner'), subject: t('subject') })}</p>`
     : '';
-  return html`<section id="preview-banner" class="preview-banner" aria-labelledby="preview-tag" lang="${lang}" dir="${dirFor(lang)}"><style>${raw(CSS)}</style>
-<p class="preview-head"><span data-line id="preview-tag" class="preview-tag">${t('previewTag')}</span> <span data-line>${sentence(t, 'previewBanner', { learner: t('learner') })}</span></p>
+  return html`<section id="preview-banner" class="preview-banner" aria-labelledby="preview-tag" lang="${lang}" dir="${dirFor(lang)}"><style>${raw(CSS)}</style>${icon('eye')}<p id="preview-line" class="pv-line" data-line>${sentence(t, 'previewFrameLine', { learner: t('learner') })}</p><p data-line id="preview-tag" class="sr-only">${t('previewTag')}</p>
 ${v.scope ? scopeLine(t, v.scope) : ''}
 ${unpublished}
-<p data-line id="preview-reason">${t('previewInert')}</p>
-<p data-line><a id="preview-back" class="button preview-back" href="${v.back}">${t('previewBack')}</a></p>
-</section>`;
-}
-
-/** The bottom line after the page's content (section 8.3). */
-export function previewEnd(t: Label, lang: Lang, back: string): Html {
-  return html`<div id="preview-end" class="preview-end" lang="${lang}" dir="${dirFor(lang)}"><p>${t('previewEnd')}</p><a id="preview-back-end" class="button preview-back" href="${back}">${t('previewBack')}</a></div>`;
+<p data-line id="preview-reason" class="sr-only">${t('previewInert')}</p><a id="preview-back" class="pv-end" href="${v.back}" tabindex="1">${t('previewBack')}</a></section>`;
 }
 
 /** An entry point of section 9: "View as <learner>", opening the preview in the same tab (UX-22).
@@ -86,5 +81,5 @@ export const previewPath = (spaceId: string, rest: string, from: string) => `/s/
 
 /** The whole frame of one preview page. */
 export function previewFrame(v: BannerInput & { base: string; from: string | null }): PreviewFrame {
-  return { base: v.base, from: v.from, banner: previewBanner(v), end: previewEnd(v.t, v.lang, v.back) };
+  return { base: v.base, from: v.from, banner: previewBanner(v) };
 }

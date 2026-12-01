@@ -13,6 +13,7 @@
 // teachers answers page. The CSS is the `/* wave 7 quizzes */` block.
 import { html } from 'hono/html';
 import { utcDate } from '../access.ts';
+import { icon } from '../icons.ts';
 import type { Label, Lang } from '../labels.ts';
 import type { LearnerQuizRow, QuizQuestion } from '../quiz.ts';
 import { sentence, type Html } from './layout.ts';
@@ -37,7 +38,7 @@ export function quizSection(t: Label, space: SpaceView, rows: readonly LearnerQu
   const shown = rows.slice(0, QUIZ_SECTION_SHOWN);
   const more = rows.slice(QUIZ_SECTION_SHOWN);
   return html`
-<section id="quizzes" class="card quiz-section" aria-labelledby="quizzes-title"><h2 id="quizzes-title">${t('quizSectionTitle')}</h2>
+<section id="quizzes" class="card quiz-section" aria-labelledby="quizzes-title"><h2 id="quizzes-title">${icon('quiz')}<span>${t('quizSectionTitle')}</span></h2>
 <ul class="quiz-list">${shown.map(item)}</ul>${more.length
     ? html`
 <details id="quiz-more" class="quiz-fold"><summary>${sentence(t, 'quizMoreTitle', { n: String(more.length) })}</summary><ul class="quiz-list">${more.map(item)}</ul></details>`

@@ -736,6 +736,14 @@ const en = {
   lookFailed: 'Not saved. Try again.',
   lookColourRefused: 'Choose one of the colours shown.',
   lookIconRefused: 'Choose one of the icons shown.',
+  // LMS redesign wave R2 (section 5 lock-text row, UX-107 to UX-113): short lock lines (same facts, no agreement), the lesson page's way back, the light preview banner.
+  lockOrderShort: 'Available after “{title}” · {count} left',
+  lockDateShort: 'Available on {date}',
+  backToSubject: 'Back to “{title}”',
+  previewFrameLine: 'Preview: {learner} view',
+  chapterProgress: '{n} of {total}',
+  materialKinds: 'Content types',
+  outlineNav: 'Outline',
 };
 
 export type UiKey = keyof typeof en;
@@ -1455,6 +1463,13 @@ const ar: Record<UiKey, string> = {
   lookFailed: 'لم يُحفظ. أعد المحاولة.',
   lookColourRefused: 'اختر أحد الألوان المعروضة.',
   lookIconRefused: 'اختر أحد الرموز المعروضة.',
+  lockOrderShort: 'يُتاح الوصول بعد إنهاء «{title}» · المتبقّي: {count}',
+  lockDateShort: 'يُتاح الوصول في {date}',
+  backToSubject: 'العودة إلى «{title}»',
+  previewFrameLine: 'معاينة: صفحة {learner}',
+  chapterProgress: '{n} من {total}',
+  materialKinds: 'أنواع المحتوى',
+  outlineNav: 'الفهرس',
 };
 
 export const UI: Record<'ar' | 'en', Record<UiKey, string>> = { en, ar };

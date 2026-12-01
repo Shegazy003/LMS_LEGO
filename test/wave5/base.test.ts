@@ -241,7 +241,9 @@ async function same(p: Pair, who: Who, method: 'GET' | 'POST', path: string, out
   const cut = cb.replace(/<section id="announcements"[\s\S]*?<\/section>/g, '').replace(/<section id="due-dates"[\s\S]*?<\/section>/g, '').replace(QUIZ_CARD, '')
     // LMS wave 8 (contract on PIL-299, B1): the Opening dates card, after the quiz card.
     .replace(OPENING_CARD, '');
-  const card = cut !== cb;
+  // LMS redesign R2 (PIL-334, section 8): the learner's subject page is one token in the compared body (test/redesign/base.ts),
+  // so its announcement block is seen on the raw candidate page.
+  const card = cut !== cb || (cb.includes('[R2 reading page]') && /<section id="announcements"/.test(bodyC));
   const teacher = isTeacherPage(path);
   if (card && !teacher) problems.push('an announcement block on a page that is not a teacher page');
   if (cut !== bb) problems.push(`another body ${firstDifference(bb, cut)}`);

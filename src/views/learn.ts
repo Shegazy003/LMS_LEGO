@@ -11,13 +11,14 @@
 import { html, raw } from 'hono/html';
 import { TODO_AHEAD_DAYS, TODO_MAX_PER_GROUP, type TodoGroup, type TodoItem } from '../due.ts';
 import type { Label, Lang, LabelKey } from '../labels.ts';
-import type { CardProgress, ChapterLocks, ContinueArea, LearnerCard, LessonRow, LockReason, MaterialKind, MaterialRow, OutlineChapter, SequenceStep, WaitingFor } from '../learning.ts';
+import { lessonSequence, type CardProgress, type ChapterLocks, type ContinueArea, type LearnerCard, type LessonRow, type LockReason, type MaterialKind, type MaterialRow, type OutlineChapter, type SequenceStep, type WaitingFor } from '../learning.ts';
 import { externalUrl } from '../links.ts';
 import type { NoticeForm } from '../notice.ts';
 import { cutText } from '../announcements.ts';
+import { now } from '../clock.ts';
 import { dayLabel } from '../format.ts';
-import { icon, ring } from '../icons.ts';
-import { subjectVars, type Look } from '../look.ts';
+import { icon, ring, type IconName } from '../icons.ts';
+import { lookOf, subjectVars, type Look } from '../look.ts';
 import { activityNotice } from './activity.ts';
 import { dateText, layout, marked, sentence, type Html } from './layout.ts';
 import { INERT, learnerUrl, spaceHeader, spaceNav, type NavCurrent, type SpaceView } from './space.ts';
@@ -27,7 +28,7 @@ import { INERT, learnerUrl, spaceHeader, spaceNav, type NavCurrent, type SpaceVi
 export function spacePage(t: Label, lang: Lang, space: SpaceView, title: string, body: Html, opts: { current?: NavCurrent; wide?: boolean; bar?: boolean; mainClass?: string } = {}): Html {
   // LMS wave 3a (section 7.2): a preview's title starts with "Preview · ", and its banner and bottom line frame the page.
   const shown = space.preview ? `${t('previewTitlePrefix')} · ${title}` : title;
-  const preview = space.preview ? { banner: space.preview.banner, end: space.preview.end } : undefined;
+  const preview = space.preview ? { banner: space.preview.banner } : undefined;
   const bar = Boolean(opts.bar);
   return layout({
     t, lang, title: shown, signedIn: true, wide: opts.wide, header: html`${spaceHeader(space)}${spaceNav(t, space, opts.current, bar)}`, body, preview,
@@ -207,9 +208,6 @@ const STRIP_SHOWN = 3;
 /** A UTC day as the product shows it (S4): day and month name, the year when it is not this year; the ISO day stays in `datetime`. */
 const dueDate = (iso: string, lang: Lang) => html`<bdi dir="${lang === 'ar' ? 'rtl' : 'ltr'}" class="due-date">${dateText(iso, lang)}</bdi>`;
 
-/** "Due <date>" (dueOn), the outline's line (UX-63). */
-const dueLine = (t: Label, lang: Lang, iso: string) => withMarkup(t, 'dueOn', { date: dueDate(iso, lang) });
-
 const TODO_HEADING = { overdue: 'todoOverdue', today: 'todoToday', next: 'todoNext7' } as const;
 const TODO_ICON = { overdue: 'alert', today: 'clock', next: 'cal' } as const;
 const TODO_TAG = { overdue: 'late', today: 'today', next: 'due' } as const;
@@ -288,33 +286,85 @@ ${items.length ? html`<ul class="strip-rows">${items.map(row)}</ul>` : html`<p i
 
 /** A tick (LMS wave 2, UX-28): a sign, never a control, with its words for screen readers; `data-done` marks it for the privacy scans. */
 function tick(t: Label, kind: 'lesson' | 'chapter'): Html {
-  return html`<span class="tick" data-done="${kind}"><span aria-hidden="true">✓</span><span class="sr-only">${t(kind === 'lesson' ? 'doneTag' : 'chapterAllDone')}</span></span>`;
+  return html`<span class="tick" data-done="${kind}">${icon('check')}<span class="sr-only">${t(kind === 'lesson' ? 'doneTag' : 'chapterAllDone')}</span></span>`;
 }
 
-/** One chapter as a native disclosure (section 6.1, UX-6): the summary holds the title, the count and a decorative marker.
- * LMS wave 2 (section 5): a lesson the learner marked done has a tick before its title, and a chapter whose lessons are all done a tick after its title. */
-function chapterBlock(t: Label, lang: Lang, space: SpaceView, ch: OutlineChapter, open: boolean, done: Set<string>, lock?: LockReason): Html {
-  const entries = ch.lessons;
-  const rows = entries.map((l) => {
+// ------------------------------------------------------- subject page ----
+// LMS redesign wave R2 (product-contract v2 on PIL-322, section 8; ux-plan
+// UX-107 to UX-109, UX-114): the subject band, chapter cards with their
+// progress, lesson rows with a tick or an empty ring, the material kinds and the
+// S6 due tag, locked chapters on the lock surface with their short reason, and
+// from 960 px the outline column. The CSS is in layout.ts.
+
+/** The request's UTC day (S4, S6: today / tomorrow / late), from the one clock of the product. */
+const todayOf = () => new Date(now()).toISOString().slice(0, 10);
+
+/** A decorative bar (UX-29: the progress is told in words beside it). */
+const pbar = (n: number, total: number) =>
+  html`<span class="pbar" aria-hidden="true"><span style="width:${total > 0 ? Math.round((100 * Math.min(n, total)) / total) : 0}%"></span></span>`;
+
+/** The icon of each material kind (S5; the video link's is "play"). */
+const KIND_ICON: Record<MaterialKind, IconName> = { pdf: 'pdf', image: 'image', video_link: 'play', link: 'link', note: 'note' };
+
+/** A row's material kinds (UX-108): one icon per kind present, with the kind words for screen readers. */
+function kindIcons(t: Label, lang: Lang, kinds?: MaterialKind[]): Html | string {
+  if (!kinds?.length) return '';
+  return html`<span class="kinds">${kinds.map((k) => icon(KIND_ICON[k]))}<span class="sr-only">${t('materialKinds')}: ${kinds.map((k) => t(KIND_LABEL[k])).join(lang === 'ar' ? '، ' : ', ')}</span></span>`;
+}
+
+/** The S6 tag of a dated row or chapter on the outline (UX-63 row, R2): late before today unless done, today, else due. */
+function outlineTag(t: Label, lang: Lang, iso: string, today: string, done: boolean): Html {
+  const group: TodoGroup['key'] = done || iso > today ? 'next' : iso === today ? 'today' : 'overdue';
+  return dueTag(t, lang, group, iso, today);
+}
+
+/** The chapter before this one in reading order (the nearest earlier chapter with shown lessons), for a later chapter's short reason (R2-A). */
+function chapterBefore(steps: SequenceStep[], chapterId: string): string | null {
+  const i = steps.findIndex((s) => s.chapterId === chapterId);
+  return i > 0 ? steps[i - 1].chapterTitle : null;
+}
+
+/** What a chapter card draws for its reader. */
+interface CardOpts {
+  /** Read as a learner (not a preview): a tick or an empty ring on every row. */
+  learner: boolean;
+  /** «n من m» and a bar on every card: a learner with at least one mark in the subject (wave 2's "from the first mark on"). */
+  progress: boolean;
+  today: string;
+  lock?: LockReason;
+  /** The chapter before it (R2-A). */
+  before: string | null;
+}
+
+/** One chapter as a native disclosure (section 6.1, UX-6; R2, UX-108/UX-109): the summary holds the state icon of a locked chapter,
+ * the label and title, the count or «n من m» with a bar, and, locked, the tag and the short reason, so it shows while folded. */
+function chapterBlock(t: Label, lang: Lang, space: SpaceView, ch: OutlineChapter, open: boolean, done: Set<string>, o: CardOpts): Html {
+  const lock = o.lock;
+  const rows = ch.lessons.map((l) => {
     // LMS wave 4 (section 5.4, UX-45): a locked chapter lists its lessons as plain text (no link, not focusable), each with the hidden tag.
     const link = lock
       ? html`<span class="lock-item" data-lesson="${l.id}"><span class="sr-only">${t('lockedTag')}</span><bdi>${l.title}</bdi></span>`
       : html`<a data-lesson="${l.id}" href="${lessonHref(space, l.id)}"><bdi>${l.title}</bdi></a>`;
-    // LMS wave 6 (section 5.5, UX-63): a dated lesson's line after its title, for any date and also when locked; an undated row is today's.
-    if (l.due_on) {
-      const due = html`<span class="due-line">${dueLine(t, lang, l.due_on)}</span>`;
-      return done.has(l.id) ? html`<li class="is-done due-dated">${tick(t, 'lesson')}${link}${due}</li>` : html`<li class="due-dated">${link}${due}</li>`;
-    }
-    return done.has(l.id) ? html`<li class="is-done">${tick(t, 'lesson')}${link}</li>` : html`<li>${link}</li>`;
+    const isDone = done.has(l.id);
+    const mark = isDone ? tick(t, 'lesson') : o.learner ? html`<span class="ring0" aria-hidden="true"></span>` : '';
+    const due = l.due_on ? outlineTag(t, lang, l.due_on, o.today, isDone) : '';
+    const cls = ['row', isDone ? 'is-done' : '', l.due_on ? 'due-dated' : ''].filter(Boolean).join(' ');
+    return html`<li class="${cls}">${mark}<span class="rt">${link}${kindIcons(t, lang, l.kinds)}${due}</span></li>`;
   });
-  const list = entries.length
-    ? html`<ol class="list">${rows}</ol>`
-    : html`<p class="none muted">${t('noLessonsYet')}</p>`;
-  const allDone = entries.length > 0 && entries.every((l) => done.has(l.id)) ? html` ${tick(t, 'chapter')}` : '';
-  // Inside the summary, so it shows while folded: the tag and the reason with its count. No control inside a summary.
-  const lockLine = lock ? html`<span class="lock-line">${lockTag(t)} ${reasonSpans(t, lang, lock)}</span>` : '';
-  return html`<details class="card fold${lock ? ' locked' : ''}" id="chapter-${ch.id}" data-chapter="${ch.id}"${lock ? html` data-locked` : ''}${open ? html` open` : ''}>
-  <summary><span class="mark" aria-hidden="true"></span><span class="head"><span class="muted">${t('chapter')}</span> <bdi class="title">${ch.title}</bdi>${allDone}${ch.due_on ? html`<span class="due-line">${dueLine(t, lang, ch.due_on)}</span>` : ''}</span> <span class="count muted">${lessonCount(t, lang, ch.lessons.length)}</span>${lockLine}</summary>
+  const list = ch.lessons.length ? html`<ol class="list">${rows}</ol>` : html`<p class="none muted">${t('noLessonsYet')}</p>`;
+  const n = ch.lessons.filter((l) => done.has(l.id)).length;
+  const all = ch.lessons.length > 0 && n === ch.lessons.length;
+  const allDone = all ? html` ${tick(t, 'chapter')}` : '';
+  const count = o.progress
+    ? html`<span class="count muted">${sentence(t, 'chapterProgress', { n: String(n), total: String(ch.lessons.length) })}</span>${pbar(n, ch.lessons.length)}`
+    : html`<span class="count muted">${lessonCount(t, lang, ch.lessons.length)}</span>`;
+  const lockIco = lock ? html`<span class="lock-ico">${icon(lock.kind === 'date' ? 'cal' : 'lock')}</span>` : '';
+  const lockLine = lock ? html`<span class="lock-line">${lockTag(t)} ${reasonSpans(t, lang, lock, o.before)}</span>` : '';
+  const due = ch.due_on ? outlineTag(t, lang, ch.due_on, o.today, all) : '';
+  const cls = lock ? 'card fold locked' : 'card fold';
+  const flags = raw(`${lock ? ' data-locked' : ''}${open ? ' open' : ''}`);
+  return html`<details class="${cls}" id="chapter-${ch.id}" data-chapter="${ch.id}"${flags}>
+  <summary><span class="mark" aria-hidden="true"></span>${lockIco}<span class="head"><span class="muted">${t('chapter')}</span> <bdi class="title">${ch.title}</bdi>${allDone}${due}</span> ${count}${lockLine}</summary>
   ${list}
 </details>`;
 }
@@ -330,22 +380,15 @@ const ORDER_CSS = `.order-box{display:flex;flex-direction:column;gap:8px;margin:
 .order-box p{margin:0}
 a.button.go-to{display:flex;align-items:center;justify-content:center;width:100%;min-height:48px;min-width:44px;box-sizing:border-box;text-align:center;background:var(--brand-strong);overflow-wrap:anywhere}
 @media (min-width:700px){a.button.go-to{width:auto;align-self:flex-start;max-width:100%}}
-.lock-tag{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border:1px solid #57606a;border-radius:999px;background:#f6f8fa;color:#24292f;font-weight:600;font-size:.9rem}
-.lock-reason{color:#424a53;font-size:.9rem;font-weight:400;overflow-wrap:anywhere;min-width:0}
-details.fold.locked>summary{flex-wrap:wrap}
+.lock-reason{color:var(--ink);font-size:.9rem;font-weight:400;overflow-wrap:anywhere;min-width:0}
 details.fold .lock-line{flex:1 0 100%;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;min-width:0}
-details.fold .list .lock-item{display:flex;align-items:center;min-height:44px;color:#424a53;overflow-wrap:anywhere;min-width:0}
-.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-.locked-page{display:flex;flex-direction:column;gap:12px;margin:12px 0}
-.locked-page>*{margin:0}
-.locked-page .lock-tag{align-self:flex-start}
-.next-locked{display:flex;flex-direction:column;gap:4px;padding:12px 0;border:0;background:none;color:#24292f;overflow-wrap:anywhere;min-width:0}
-.next-locked .lock-tag{align-self:flex-start}
-@media (min-width:700px){.pager>.next-locked{flex:1 1 0}}`;
+details.fold .list .lock-item{display:flex;align-items:center;min-height:44px;color:var(--ink);overflow-wrap:anywhere;min-width:0}
+.next-locked{display:flex;flex-direction:column;gap:4px;padding:12px 0;border:0;background:none;color:var(--ink);overflow-wrap:anywhere;min-width:0}
+.next-locked .lock-tag{align-self:flex-start}`;
 const orderStyle = html`<style>${raw(ORDER_CSS)}</style>`;
 
-/** The tag "Locked": text, with a decorative lock glyph. */
-const lockTag = (t: Label) => html`<span class="lock-tag"><span aria-hidden="true">&#x1F512;</span><span>${t('lockedTag')}</span></span>`;
+/** The tag "Locked" (S6): words, the lock icon and the lock colour pair. */
+const lockTag = (t: Label) => html`<span class="lock-tag">${icon('lock')}<span>${t('lockedTag')}</span></span>`;
 
 /** A product sentence whose values are ready markup (each already isolated). */
 function withMarkup(t: Label, key: LabelKey, values: Record<string, Html | (Html | string)[]>): (Html | string | (Html | string)[])[] {
@@ -357,14 +400,11 @@ function withMarkup(t: Label, key: LabelKey, values: Record<string, Html | (Html
 // ------------------------------------------------------- opening dates ----
 // LMS wave 8, W8-1b (product-contract v2 on PIL-299, sections 3.3 and 3.5;
 // ux-plan UX-88 to UX-91): a chapter not open yet by its date carries wave 4's
-// tag and reason classes, with the date line first (openedOn) and wave 4's
-// line after it when both apply (C4). Dates are drawn as wave 6's due dates.
-// A page with no date reason carries none of this.
+// tag, with the date line first and wave 4's line after it when both apply
+// (C4). LMS redesign R2 (section 5 lock-text row): both lines are the short ones.
 
 /** Each reason on its own line in the outline's summary and on the locked page. */
-const DATE_CSS = `details.fold .lock-line .lock-reason[data-reason=date]{flex:1 0 100%}
-#lock-reason>.lock-reason{display:block}
-#lock-reason>.lock-reason+.lock-reason{margin-top:4px}
+const DATE_CSS = `.lock-reasons{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 100%}
 .open-next{margin:0;overflow-wrap:anywhere}
 .open-next .due-date,.lock-reason[data-reason=date] .due-date{white-space:nowrap}`;
 const dateStyle = html`<style>${raw(DATE_CSS)}</style>`;
@@ -372,12 +412,13 @@ const dateStyle = html`<style>${raw(DATE_CSS)}</style>`;
 /** Whether a reason carries an opening date. */
 const dateOf = (r: LockReason): string | null => (r.kind === 'date' ? r.opensOn : r.opensOn ?? null);
 
-/** A reason in wave 4's markup: by order alone, exactly wave 4's span; with a date, the date line first, then wave 4's line if it applies (C4). */
-function reasonSpans(t: Label, lang: Lang, r: LockReason): Html {
+/** A chapter's short reasons (section 5 lock-text row, UX-109): the date line first, then the order line when both apply (C4). The
+ * outline and the locked page draw exactly this, so they say the same. */
+function reasonSpans(t: Label, lang: Lang, r: LockReason, before: string | null): Html {
   const date = dateOf(r);
-  const order = r.kind === 'date' ? null : html`<span class="lock-reason">${lockReasonText(t, lang, r)}</span>`;
-  if (!date) return order!;
-  return html`<span class="lock-reason" data-reason="date">${withMarkup(t, 'openedOn', { date: dueDate(date, lang) })}</span>${order ? html` ${order}` : ''}`;
+  const dated = date ? html`<span class="lock-reason" data-reason="date">${withMarkup(t, 'lockDateShort', { date: dueDate(date, lang) })}</span>` : '';
+  const order = r.kind === 'date' ? '' : html`<span class="lock-reason">${lockReasonText(t, lang, r, before)}</span>`;
+  return html`<span class="lock-reasons">${dated}${dated && order ? ' ' : ''}${order}</span>`;
 }
 
 /** "Next: <chapter>: <title>, opens on <date>." (openNext, L2, UX-90): plain text, never a link. */
@@ -386,43 +427,28 @@ function openNextLine(t: Label, lang: Lang, next: WaitingFor, id?: string, cls?:
   return html`${dateStyle}<p${id ? html` id="${id}"` : ''} class="open-next${cls ? ` ${cls}` : ''}">${icon('cal')}<span>${withMarkup(t, 'openNext', { title: html`<bdi>${next.title}</bdi>`, date: dueDate(next.date, lang) })}</span></p>`;
 }
 
-/** A chapter's reason (section 5.4): the first locked chapter names the blocking chapter, every later one says "everything before it"; each with the count left. */
-function lockReasonText(t: Label, lang: Lang, r: Exclude<LockReason, { kind: 'date' }>): (Html | string | (Html | string)[])[] {
+/** An order reason, short (R2): «يُتاح الوصول بعد إنهاء «<chapter>» · المتبقّي: <count>»; the first locked chapter names the blocking
+ * chapter, a later one the chapter right before it (R2-A); the count is wave 4's (lockedCount / lockedCountOne). */
+function lockReasonText(t: Label, lang: Lang, r: Exclude<LockReason, { kind: 'date' }>, before: string | null): (Html | string | (Html | string)[])[] {
   const count = r.left === 1
     ? sentence(t, 'lockedCountOne', { lesson: t('lesson').toLocaleLowerCase(lang) })
     : sentence(t, 'lockedCount', { n: String(r.left) });
-  return r.kind === 'first'
-    ? withMarkup(t, 'lockedReason', { title: html`<bdi>${r.blocking.title}</bdi>`, count: [...count] })
-    : withMarkup(t, 'lockedLater', { count: [...count] });
+  const title = r.kind === 'first' ? r.blocking.title : before ?? '';
+  return withMarkup(t, 'lockOrderShort', { title: html`<bdi>${title}</bdi>`, count: [...count] });
 }
 
 /** "Go to: <title>": the one lesson to do now, a button-styled link (UX-45, UX-46). */
 const goToLink = (t: Label, space: SpaceView, target: { id: string; title: string }) =>
   html`<a id="go-to" class="button go-to" href="${lessonHref(space, target.id)}"><span>${sentence(t, 'goTo', { title: target.title })}</span></a>`;
 
-/** The order box under the title (section 5.4, UX-45), outside the folds: the order line and, while any chapter is locked, "Go to". */
+/** The order box under the band (section 5.4, UX-45), outside the folds: the order line and, while any chapter is locked, "Go to". */
 function orderBox(t: Label, lang: Lang, space: SpaceView, locks: ChapterLocks): Html {
   const line = t('orderLine', { chapter: t('chapter').toLocaleLowerCase(lang), lesson: t('lesson').toLocaleLowerCase(lang) });
   return html`
 <section id="order-box" class="order-box">${orderStyle}<p id="order-line">${line}</p>${locks.goTo ? goToLink(t, space, locks.goTo) : ''}</section>`;
 }
 
-/** The outline's done-mark style, drawn with the progress line (as the done
- * block does), so an outline with no done lesson is exactly today's. */
-const OUTLINE_DONE_CSS = `.done-progress{margin:4px 0 12px;font-weight:600;color:#0f5132}
-.tick{flex:0 0 auto;color:#1a7f37;font-weight:700}
-.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-details.fold .list li.is-done{display:flex;align-items:center;gap:8px}
-details.fold .list li.is-done>a{flex:1 1 auto;min-width:0}`;
-
-/** The progress line under a subject's title (LMS wave 2, section 5, UX-29): "Done: N of M <lessons>", or "All done: M <lessons>"; nothing while N = 0. Numbers in the digits of the place line. */
-function progressLine(t: Label, lang: Lang, n: number, total: number): Html | string {
-  if (n === 0) return '';
-  return html`
-<style>${raw(OUTLINE_DONE_CSS)}</style><p id="done-progress" class="done-progress">${doneLine(t, lang, n, total)}</p>`;
-}
-
-/** "Done: N of M <lessons>", or "All done: M <lessons>" when N = M (section 5): the outline's progress line, and from W2-2 the home's. */
+/** "Done: N of M <lessons>", or "All done: M <lessons>" when N = M (section 5): the band's progress text, and from W2-2 the home's. */
 function doneLine(t: Label, lang: Lang, n: number, total: number): (Html | string)[] {
   const digits = (v: number) => html`<bdi dir="ltr" class="nowrap">${String(v)}</bdi>`;
   // The total with the plural kit word (AT-1.6); for one, the count line of today.
@@ -441,30 +467,72 @@ export function openChapters(parts: OutlineChapter[], open: string | undefined):
   return new Set(one ? [one.id] : []);
 }
 
-/** A subject: its chapters in order, each with its lessons in order, folded when there are more than three.
- * LMS wave 2: `marks` holds the ids of the lessons the person reading as a learner marked done (empty for anyone else and in a preview); only lessons of this outline count (AT-3.6). */
+/** The subject a reading page shows: its row, with the look keys and the teacher's name (R2, one read). */
+export interface SubjectHead {
+  id: string;
+  title: string;
+  look_colour?: string | null;
+  look_icon?: string | null;
+  publisher_name?: string | null;
+}
+
+/** The subject band (UX-107): the subject colour with onSubject text, the icon tile, the title (h1), the teacher, then for a learner
+ * with marks the progress text and a decorative bar (else the lesson count; never progress in a preview), and «continue» to the first
+ * lesson not done and open now (R2-C), «ابدأ» with no mark yet. */
+function subjectBand(t: Label, lang: Lang, space: SpaceView, head: SubjectHead, steps: SequenceStep[], done: Set<string>, locks: ChapterLocks | null, learner: boolean): Html {
+  const look = lookOf(head.id, head.look_colour, head.look_icon);
+  const teacher = head.publisher_name ? html`<p class="teacher by">${sentence(t, 'teacherLine', { publisher: t('publisher'), name: head.publisher_name })}</p>` : '';
+  const progress = learner && done.size > 0
+    ? html`<p id="done-progress" class="band-progress">${doneLine(t, lang, done.size, steps.length)}</p>${pbar(done.size, steps.length)}`
+    : html`<p class="band-count">${lessonCount(t, lang, steps.length)}</p>`;
+  const target = steps.find((s) => !done.has(s.id) && !locks?.locked.has(s.chapterId));
+  const go = target
+    ? html`<a id="band-continue" class="band-btn" href="${lessonHref(space, target.id)}"><span>${sentence(t, learner && done.size > 0 ? 'continueLink' : 'startLesson', { title: target.title })}</span>${icon('chev', 'flip')}</a>`
+    : '';
+  return html`<section id="subject-band" class="sband" aria-labelledby="subject-title"><span class="sicon">${icon(look.icon)}</span><div class="sb-head"><p class="kick">${t('subject')}</p>
+<h1 id="subject-title" dir="auto">${head.title}</h1>${teacher}</div>${progress}${go}</section>`;
+}
+
+/** The outline column (UX-114), from 960 px beside the chapters: each chapter with its state icon and words, linking to its card. */
+function outlineColumn(t: Label, space: SpaceView, head: SubjectHead, parts: OutlineChapter[], done: Set<string>, locks: ChapterLocks | null, learner: boolean): Html {
+  const items = parts.map((ch) => {
+    const lock = locks?.locked.get(ch.id);
+    const all = learner && ch.lessons.length > 0 && ch.lessons.every((l) => done.has(l.id));
+    const state = lock
+      ? html`${icon(lock.kind === 'date' ? 'cal' : 'lock')}<bdi>${ch.title}</bdi><span class="sr-only"> · ${t('lockedTag')}</span>`
+      : all ? html`${icon('check')}<bdi>${ch.title}</bdi><span class="sr-only"> · ${t('chapterAllDone')}</span>` : html`<span class="dot" aria-hidden="true"></span><bdi>${ch.title}</bdi>`;
+    return html`<li${lock ? html` class="locked"` : all ? html` class="all"` : ''}><a href="${subjectHref(space, head.id, ch.id)}">${state}</a></li>`;
+  });
+  return html`<nav id="outline-col" class="ocol" aria-label="${t('outlineNav')}"><ol>${items}</ol></nav>`;
+}
+
+/** A subject (LMS redesign R2, P3): the band, the order box, the announcements, the quizzes, then the chapters, each with its lessons in
+ * order, folded when there are more than three; from 960 px the outline column beside the chapters.
+ * LMS wave 2: `marks` holds the ids of the lessons the person reading as a learner marked done (undefined for anyone else and in a
+ * preview); only lessons of this outline count (AT-3.6). */
 export function subjectPage(
-  t: Label, lang: Lang, space: SpaceView, head: { id: string; title: string }, parts: OutlineChapter[], open?: string, marks: Set<string> = new Set(),
+  t: Label, lang: Lang, space: SpaceView, head: SubjectHead, parts: OutlineChapter[], open?: string, marks?: Set<string>,
   locks: ChapterLocks | null = null,
   announcements: Html | string = '',
-  /** LMS wave 7 (section 5.1, UX-72): the quiz section, after the announcements and before the outline; '' draws today's page. */
+  /** LMS wave 7 (section 5.1, UX-72): the quiz section, after the announcements and before the outline. */
   quizzes: Html | string = '',
 ): Html {
   const opened = openChapters(parts, open);
-  const ids = parts.flatMap((ch) => ch.lessons.map((l) => l.id));
-  const done = new Set(ids.filter((id) => marks.has(id)));
-  // LMS wave 4: `locks` only for a subject in order read as a learner (or a preview's made-up learner); null draws today's outline.
-  const blocks = parts.length ? parts.map((ch) => chapterBlock(t, lang, space, ch, opened.has(ch.id), done, locks?.locked.get(ch.id))) : html`<p class="card muted">${t('nothingHere')}</p>`;
+  const steps = lessonSequence(parts);
+  const done = new Set(steps.map((s) => s.id).filter((id) => marks?.has(id)));
+  const learner = Boolean(marks) && !space.preview;
+  const today = todayOf();
+  const o = (ch: OutlineChapter): CardOpts => ({ learner, progress: learner && done.size > 0, today, lock: locks?.locked.get(ch.id), before: chapterBefore(steps, ch.id) });
+  // LMS wave 4: `locks` only for a subject in order read as a learner (or a preview's made-up learner); null draws no lock.
+  const blocks = parts.length ? parts.map((ch) => chapterBlock(t, lang, space, ch, opened.has(ch.id), done, o(ch))) : html`<p class="card muted">${t('nothingHere')}</p>`;
   const fold = parts.length > 3
     ? html`<p id="fold-all" class="fold-all"><a id="expand-all" class="button plain" href="${learnerUrl(space, `/learn/${head.id}?open=all`)}">${t('expandAll')}</a><a id="collapse-all" class="button plain" href="${learnerUrl(space, `/learn/${head.id}?open=none`)}">${t('collapseAll')}</a></p>`
     : '';
-  // LMS wave 8: the order box only where the order rule applies (dates alone lock no order); the date style only with a date reason.
-  const dated = locks && [...locks.locked.values()].some((r) => dateOf(r)) ? dateStyle : '';
-  const body = html`<p class="muted">${t('subject')}</p>
-<h1 id="subject-title" dir="auto">${head.title}</h1>${progressLine(t, lang, done.size, ids.length)}${locks?.inOrder ? orderBox(t, lang, space, locks) : ''}${dated}${announcements}${quizzes}
+  const lockedAny = locks && locks.locked.size ? html`${orderStyle}${dateStyle}` : '';
+  const body = html`<div class="s-page" style="${subjectVars(head.id, lookOf(head.id, head.look_colour, head.look_icon))}">${subjectBand(t, lang, space, head, steps, done, locks, learner)}${lockedAny}${locks?.inOrder ? orderBox(t, lang, space, locks) : ''}${announcements}${quizzes}
 ${fold}
-<div id="outline">${blocks}</div>`;
-  return spacePage(t, lang, space, head.title, body, { bar: true });
+<div class="s-cols">${parts.length ? outlineColumn(t, space, head, parts, done, locks, learner) : ''}<div id="outline">${blocks}</div></div></div>`;
+  return spacePage(t, lang, space, head.title, body, { bar: true, mainClass: 'pg-s' });
 }
 
 export const KIND_LABEL: Record<MaterialKind, LabelKey> = {
@@ -475,8 +543,7 @@ export const KIND_LABEL: Record<MaterialKind, LabelKey> = {
   note: 'kindNote',
 };
 
-/** One material as it is read; the publisher’s lesson editor adds its own
- * controls after it. */
+/** One material as it is read on the publisher's lesson editor, which adds its own controls after it (staff pages keep their layout, S11). */
 export function materialItem(t: Label, space: SpaceView, m: MaterialRow, controls: Html | string = ''): Html {
   const head = html`<div class="kind muted">${t(KIND_LABEL[m.kind])}</div><div class="title" dir="auto">${m.title}</div>`;
   const file = `/s/${space.id}/file/${m.id}`;
@@ -497,18 +564,37 @@ export function materialItem(t: Label, space: SpaceView, m: MaterialRow, control
   return html`<li class="card" data-kind="${m.kind}" data-id="${m.id}">${head}${content}${controls}</li>`;
 }
 
-/** Where a lesson sits in its subject’s sequence (section 5.1). */
+/** One material on the lesson page (LMS redesign R2, UX-110): the type tile, the title, the type word and the "open" word, the whole
+ * card one link (a PDF or an image opens its file, a link or a video link its address in a new tab, as before; the video a play card);
+ * a note is a text block with its words (R2-E); an image keeps its picture under the card's link. */
+function materialCard(t: Label, space: SpaceView, m: MaterialRow): Html {
+  const tile = html`<span class="mtile">${icon(KIND_ICON[m.kind])}</span>`;
+  const words = (extra: Html | string = '') => html`<span class="mt"><span class="title" dir="auto">${m.title}</span><span class="kind">${t(KIND_LABEL[m.kind])}${extra}</span></span>`;
+  const file = `/s/${space.id}/file/${m.id}`;
+  if (m.kind === 'note') {
+    return html`<li class="card mat note-block" data-kind="note" data-id="${m.id}"><div class="mhead">${tile}${words()}</div><div class="note" dir="auto">${m.note_text ?? ''}</div></li>`;
+  }
+  if (m.kind === 'pdf' || m.kind === 'image') {
+    const picture = m.kind === 'image' ? html`<img class="preview" src="${file}" alt="${m.title}">` : '';
+    return html`<li class="card mat" data-kind="${m.kind}" data-id="${m.id}"><a class="mat-link open" href="${file}">${tile}${words()}<span class="go-word">${t('open')}${icon('chev', 'flip')}</span></a>${picture}</li>`;
+  }
+  const url = externalUrl(m.url ?? '');
+  if (!url) return html`<li class="card mat" data-kind="${m.kind}" data-id="${m.id}"><div class="mhead">${tile}${words()}</div><p class="muted">${t('linkUnusable')}</p></li>`;
+  const host = html` · <bdi class="url" dir="ltr">${new URL(url).host}</bdi>`;
+  return html`<li class="card mat" data-kind="${m.kind}" data-id="${m.id}"><a class="mat-link open${m.kind === 'video_link' ? ' play' : ''}" href="${url}" target="_blank" rel="noopener noreferrer">${tile}${words(host)}<span class="go-word">${t('openNewTab')}${icon('chev', 'flip')}</span></a></li>`;
+}
+
+/** Where a lesson sits in its subject's sequence (section 5.1). */
 export interface LessonPlace {
   index: number;
   steps: SequenceStep[];
 }
 
-/** The block after the materials (section 5.2, UX-4, UX-5): Next first in the
- * reading order (with its chapter on a second line when it crosses into
- * another chapter), then Previous, or "Back to the outline" in Previous’s place
- * on the first lesson; on the last lesson the end sentence, the outline and
- * Home. Every way back to the outline opens this lesson’s chapter. Plain
- * links only: nothing is prefetched, because opening a lesson may record it. */
+/** The way on (section 5.2, UX-4, UX-5; LMS redesign R2, UX-111): Next (the existing next-link text, its chapter on a second
+ * line when it crosses into another) as the strongest element, then Previous and «العودة إلى «<subject>»» outlined (the way back in
+ * Previous's place on the first lesson); on the last lesson the end sentence, «العودة إلى «<subject>»» as the strong one (once),
+ * then Previous and Home. Every way back to the subject opens this lesson's chapter. Plain links only: nothing is prefetched,
+ * because opening a lesson may record it. */
 function lessonNav(t: Label, lang: Lang, space: SpaceView, subject: { id: string; title: string }, lesson: LessonRow, place: LessonPlace, locks: ChapterLocks | null = null): Html {
   const next = place.steps[place.index + 1];
   // LMS wave 4 (section 5.4, UX-47): when Next leads into a locked chapter, a plain block in its place (not a link, not focusable).
@@ -516,29 +602,22 @@ function lessonNav(t: Label, lang: Lang, space: SpaceView, subject: { id: string
   const previous = place.steps[place.index - 1];
   const forward = lang === 'ar' ? '←' : '→';
   const backward = lang === 'ar' ? '→' : '←';
-  const outline = html`<a id="back-to-outline" class="go back" href="${subjectHref(space, subject.id, lesson.chapter_id)}">${t('backToOutline')}</a>`;
+  const back = (strong: boolean) => html`<a id="back-to-outline" class="go back ${strong ? 'btn-strong' : 'btn-quiet'}" href="${subjectHref(space, subject.id, lesson.chapter_id)}"><span>${withMarkup(t, 'backToSubject', { title: html`<bdi>${subject.title}</bdi>` })}</span></a>`;
   // When Next crosses into another chapter, that chapter goes on a second line of the same link.
   const crossing = next && next.chapterId !== lesson.chapter_id ? html`<span class="line2">${sentence(t, 'chapterLine', { title: next.chapterTitle })}</span>` : '';
   const nextLink = nextLock
-    ? html`<div id="next-locked" class="next-locked">${orderStyle}<span class="line1">${sentence(t, 'nextLesson', { title: next.title })}</span>${lockTag(t)}${reasonSpans(t, lang, nextLock)}</div>`
+    ? html`<div id="next-locked" class="next-locked">${orderStyle}${dateStyle}<span class="line1">${sentence(t, 'nextLesson', { title: next.title })}</span>${lockTag(t)}${reasonSpans(t, lang, nextLock, chapterBefore(place.steps, next.chapterId))}</div>`
     : next
     ? html`<a id="next-lesson" class="go next" href="${lessonHref(space, next.id)}"><span class="line1">${sentence(t, 'nextLesson', { title: next.title })}</span>${crossing}<span class="arrow" aria-hidden="true">${forward}</span></a>`
     : '';
   const previousLink = previous
     ? html`<a id="previous-lesson" class="go prev" href="${lessonHref(space, previous.id)}"><span class="arrow" aria-hidden="true">${backward}</span><span class="line1">${sentence(t, 'previousLesson', { title: previous.title })}</span></a>`
     : '';
-  let rows: Html;
-  if (!next) {
-    rows = html`<p id="last-lesson" class="done" role="status">${sentence(t, 'lastLesson', { title: subject.title })}</p>
-<div class="pager">${previousLink}</div>
-<div class="pager ends">${outline}<a id="end-home" class="go back" href="${learnerUrl(space)}">${t('home')}</a></div>`;
-  } else if (!previous) {
-    rows = html`<div class="pager">${nextLink}${outline}</div>`;
-  } else {
-    rows = html`<div class="pager">${nextLink}${previousLink}</div>
-<div class="pager ends">${outline}</div>`;
-  }
-  return html`<nav id="lesson-nav" class="way-on" aria-label="${t('lessonNav')}">${rows}</nav>`;
+  const rows = next
+    ? html`${nextLink}<div class="pager">${previousLink}${back(false)}</div>`
+    : html`<p id="last-lesson" class="done" role="status">${sentence(t, 'lastLesson', { title: subject.title })}</p>
+${back(true)}<div class="pager">${previousLink}<a id="end-home" class="go back btn-quiet" href="${learnerUrl(space)}">${t('home')}</a></div>`;
+  return html`<nav id="lesson-nav" class="${next ? 'way-on mid' : 'way-on'}" aria-label="${t('lessonNav')}">${rows}</nav>`;
 }
 
 /** The done block of a lesson page (LMS wave 2, section 4): for a person reading
@@ -587,88 +666,68 @@ function doneBlock(t: Label, space: SpaceView, lessonId: string, d: DoneBlock): 
 <section id="done-state" class="done-block" tabindex="-1">${doneStyle}${status}${now}${control}</section>`;
 }
 
-/** A lesson: where it sits (the trail, and its place "<lesson> N / M"), the
- * learner’s notice while lesson activity is on (R2-d, in the same response
- * that is recorded, AT-15f; wave 1: in full once, then folded), its materials
- * in order, and the way on (Next, Previous) in the subject’s order.
- * LMS wave 2: the "Done" tag under the place line, and the done block before the way on. */
+/** The breadcrumb of a lesson (R2, UX-111): subject › chapter, the kit words kept for screen readers. */
+function crumbs(t: Label, space: SpaceView, subject: { id: string; title: string }, lesson: LessonRow): Html {
+  return html`<nav id="trail" class="trail crumbs" aria-label="${t('subject')} · ${t('chapter')}"><a href="${subjectHref(space, subject.id, lesson.chapter_id)}"><span class="sr-only">${t('subject')}: </span><bdi>${subject.title}</bdi></a><span class="sep" aria-hidden="true">›</span><span><span class="sr-only">${t('chapter')}: </span><bdi>${lesson.chapter_title}</bdi><span class="sr-only"> · ${t('lesson')}</span></span></nav>`;
+}
+
+/** A lesson (LMS redesign R2, P4, UX-111): the breadcrumb, the title and its place line ("<lesson> N / M", with wave 2's "Done" tag),
+ * the learner's notice while lesson activity is on (R2-d, in the same response that is recorded, AT-15f; wave 1: in full once, then
+ * folded), the intro, the material cards, then the done block (UX-27) and the way on; from 960 px the materials beside a side column
+ * with the done block and the way on. */
 export function lessonPage(
   t: Label,
   lang: Lang,
   space: SpaceView,
-  v: { subject: { id: string; title: string }; lesson: LessonRow; materials: MaterialRow[]; place: LessonPlace; notice?: NoticeForm | null; done?: DoneBlock | null; locks?: ChapterLocks | null },
+  v: { subject: SubjectHead; lesson: LessonRow; materials: MaterialRow[]; place: LessonPlace; notice?: NoticeForm | null; done?: DoneBlock | null; locks?: ChapterLocks | null },
 ): Html {
-  const { title, body_text: intro, chapter_title: part } = v.lesson;
+  const { title, body_text: intro } = v.lesson;
   const top = { id: v.subject.id, title: v.subject.title };
   const files = v.materials;
   const introBlock = intro ? html`<p class="body" dir="auto">${intro}</p>` : '';
   const list = files.length
-    ? html`<ol id="items" class="items">${files.map((m) => materialItem(t, space, m))}</ol>`
+    ? html`<ol id="items" class="items mats">${files.map((m) => materialCard(t, space, m))}</ol>`
     : html`<p class="card muted">${t('nothingHere')}</p>`;
   const where = `${v.place.index + 1} / ${v.place.steps.length}`;
   const tag = v.done?.kind === 'learner' && v.done.done
     ? html`
 <p id="done-tag" class="done-tag" data-done="tag"><span aria-hidden="true">✓</span><span>${t('doneTag')}</span></p>`
     : '';
-  const body = html`<nav id="trail" class="trail muted">
-  <span>${t('subject')}: <a href="${subjectHref(space, top.id, v.lesson.chapter_id)}"><bdi>${top.title}</bdi></a></span> ·
-  <span>${t('chapter')}: <bdi>${part}</bdi></span> ·
-  <span>${t('lesson')}</span>
-</nav>
+  const body = html`<div class="l-page" style="${subjectVars(v.subject.id, lookOf(v.subject.id, v.subject.look_colour, v.subject.look_icon))}">${crumbs(t, space, top, v.lesson)}
 <div id="lesson-head" class="title-block">
 <h1 id="lesson-title" dir="auto">${title}</h1>
 <p id="lesson-place" class="muted">${sentence(t, 'lessonPlace', { place: where })}</p>${tag}
 </div>
 ${v.notice ? activityNotice(t, v.notice, lessonHref(space, v.lesson.id), Boolean(space.preview)) : ''}
 ${introBlock}
-<h2>${t('material')}</h2>
-${list}${v.done ? doneBlock(t, space, v.lesson.id, v.done) : ''}
-${lessonNav(t, lang, space, top, v.lesson, v.place, v.locks)}`;
-  return spacePage(t, lang, space, title, body, { bar: true });
+<div class="l-cols"><section class="l-mats" aria-labelledby="mats-heading"><h2 id="mats-heading">${t('material')}</h2>
+${list}</section><div class="l-side">${v.done ? doneBlock(t, space, v.lesson.id, v.done) : ''}
+${lessonNav(t, lang, space, top, v.lesson, v.place, v.locks)}</div></div></div>`;
+  return spacePage(t, lang, space, title, body, { bar: true, mainClass: 'pg-l' });
 }
 
-/** A locked lesson opened by its address (LMS wave 4, section 5.4, UX-46): in
- * DOM order the trail, the title, the tag, the reason of the lesson's own
- * chapter (exactly as on the outline), "Go to" and "Back to the outline"
- * (which opens the blocking chapter). Nothing of the lesson's content: no
- * intro, materials, done block, Next or Previous. Nothing is recorded. */
+/** A locked lesson opened by its address (LMS wave 4, section 5.4; wave 8, UX-89; LMS redesign R2, P6, UX-112): the breadcrumb, then
+ * an icon disc (lock, or calendar when only a date locks it), the title, the tag, the same short reason as the outline, and one button
+ * to the subject page (which opens the blocking chapter, or for a date the chapter of the page). Nothing of the content: no intro,
+ * materials, done block, Next or Previous. Nothing is recorded. `steps` (the reading sequence of the subject) names the chapter
+ * before a later locked one, as on the outline (R2-A). */
 export function lockedLessonPage(
   t: Label,
   lang: Lang,
   space: SpaceView,
-  v: { subject: { id: string; title: string }; lesson: LessonRow; reason: LockReason; locks: ChapterLocks },
+  v: { subject: SubjectHead; lesson: LessonRow; reason: LockReason; locks: ChapterLocks; steps: SequenceStep[] },
 ): Html {
   const top = { id: v.subject.id, title: v.subject.title };
-  const back = subjectHref(space, top.id, v.locks.blocking ?? v.lesson.chapter_id);
-  // LMS wave 8 (UX-89, J2.3): not open yet by its date: the title, the tag, the date line (then wave 4's line), and
-  // "Back to <subject>" as the first focusable item after the heading, then "Go to" when the order rule offers one.
-  if (dateOf(v.reason)) {
-    const toSubject = subjectHref(space, top.id, v.lesson.chapter_id);
-    const dated = html`<nav id="trail" class="trail muted">
-  <span>${t('subject')}: <a href="${subjectHref(space, top.id, v.lesson.chapter_id)}"><bdi>${top.title}</bdi></a></span> ·
-  <span>${t('chapter')}: <bdi>${v.lesson.chapter_title}</bdi></span> ·
-  <span>${t('lesson')}</span>
-</nav>
-<section id="locked-lesson" class="locked-page" data-locked>${orderStyle}${dateStyle}
+  const dated = v.reason.kind === 'date';
+  // As before R2: a date sends back to the lesson's chapter (#back-to-subject, UX-89), the order rule to the blocking one (#back-to-outline).
+  const byDate = dateOf(v.reason) !== null;
+  const back = subjectHref(space, top.id, byDate ? v.lesson.chapter_id : v.locks.blocking ?? v.lesson.chapter_id);
+  const body = html`<div class="l-page" style="${subjectVars(v.subject.id, lookOf(v.subject.id, v.subject.look_colour, v.subject.look_icon))}">${crumbs(t, space, top, v.lesson)}
+<section id="locked-lesson" class="locked-page" data-locked>${orderStyle}${dateStyle}<span class="disc">${icon(dated ? 'cal' : 'lock')}</span>
 <h1 id="lesson-title" dir="auto">${v.lesson.title}</h1>
 <p id="lock-tag">${lockTag(t)}</p>
-<p id="lock-reason" class="lock-reason">${reasonSpans(t, lang, v.reason)}</p>
-<p><a id="back-to-subject" class="go back" href="${toSubject}"><span>${withMarkup(t, 'quizBackToSubject', { subjectTitle: html`<bdi>${top.title}</bdi>` })}</span></a></p>
-${v.locks.goTo ? html`<p>${goToLink(t, space, v.locks.goTo)}</p>` : ''}
-</section>`;
-    return spacePage(t, lang, space, v.lesson.title, dated, { bar: true });
-  }
-  const body = html`<nav id="trail" class="trail muted">
-  <span>${t('subject')}: <a href="${subjectHref(space, top.id, v.lesson.chapter_id)}"><bdi>${top.title}</bdi></a></span> ·
-  <span>${t('chapter')}: <bdi>${v.lesson.chapter_title}</bdi></span> ·
-  <span>${t('lesson')}</span>
-</nav>
-<section id="locked-lesson" class="locked-page" data-locked>${orderStyle}
-<h1 id="lesson-title" dir="auto">${v.lesson.title}</h1>
-<p id="lock-tag">${lockTag(t)}</p>
-<p id="lock-reason" class="lock-reason">${lockReasonText(t, lang, v.reason as Exclude<LockReason, { kind: 'date' }>)}</p>
-${v.locks.goTo ? html`<p>${goToLink(t, space, v.locks.goTo)}</p>` : ''}
-<p><a id="back-to-outline" class="go back" href="${back}">${t('backToOutline')}</a></p>
-</section>`;
-  return spacePage(t, lang, space, v.lesson.title, body, { bar: true });
+<p id="lock-reason" class="lock-reason">${reasonSpans(t, lang, v.reason, chapterBefore(v.steps, v.lesson.chapter_id))}</p>
+<p class="lp-go"><a id="${byDate ? 'back-to-subject' : 'back-to-outline'}" class="go back btn-strong" href="${back}"><span>${withMarkup(t, 'backToSubject', { title: html`<bdi>${top.title}</bdi>` })}</span></a></p>
+</section></div>`;
+  return spacePage(t, lang, space, v.lesson.title, body, { bar: true, mainClass: 'pg-l' });
 }

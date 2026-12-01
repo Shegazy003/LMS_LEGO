@@ -428,7 +428,7 @@ The approved prototype's look (`docs/visual/prototype-v1.html`), in each school'
 - **Navigation:** one `nav#top-nav`, icon + word per item (Home, My subjects or the guardian home, To do, My results, My account). On learner and guardian pages it is a bottom bar below 960 px and the header nav from 960 px; staff pages keep it in the header.
 - **Learner home** (`/s/<space>`): greeting, activity notice, the "continue" hero on the subject's colour, the due-soon strip (3 items, "see all"), then the subject cards (colour band, icon, ring and progress text, one action, the latest announcement line). The announcements block left the home; each card shows its subject's newest visible announcement (one batched query).
 - **New pages:** `/s/<space>/subjects` (My subjects: the same cards) and `/s/<space>/todo` (the full to-do list that used to be on the home, each row with its status tag). Both refuse exactly as the home does.
-- **Still old inside the new header:** subject, lesson, quiz, results, account, guardian and sign-in pages (later waves).
+- **Still old inside the new header:** quiz, results, account, guardian and sign-in pages (later waves). The subject and lesson pages are R2's (below).
 
 **Look at it locally with realistic data:** delete `.wrangler/state`, then `node tools/seed-demo.ts` (or `npm run seed:demo`; add `--env test` for `npm run dev:test`), then `npm run dev` and sign in as `salma.r1a` / `salma-r1a-pass-2026`. The tool writes only Wrangler's local database and file store and refuses one that already has people. The data is dated around 27 Nov 2026.
 
@@ -443,6 +443,22 @@ The approved prototype's look (`docs/visual/prototype-v1.html`), in each school'
 **Deploy order:** apply migration 0018 before deploying the R1b Worker (`npx wrangler d1 migrations apply <database> --remote`, which the deploy workflow already runs before `wrangler deploy`). The migration only adds the two nullable columns, so the earlier code keeps working on the migrated database.
 
 **Rollback:** first redeploy the earlier code, then run the down script, `migrations-down/0018_subject_look.down.sql`, only if the columns must go (`npx wrangler d1 execute <database> --remote --file migrations-down/0018_subject_look.down.sql`). It drops both columns and removes the migration's line from `d1_migrations`, so the schema is exactly d1a5ae3's; every chosen look is deleted (no learner data), so running it on the live database is the owner's RED decision. Without it, the earlier code ignores the columns and every subject is automatic until R1b is redeployed, when the chosen looks return.
+
+### Subject and lesson pages, locks and the preview frame (LMS redesign, wave R2)
+
+The prototype's screens P3, P4, P6, P13 and P14 (`docs/visual/prototype-v1.html`). No stored-data change, no new route, no new rule: who sees what, the order and date locks, due groups and preview inertness are as before.
+
+- **Subject page** (`/s/<space>/learn/<subject>`): a band in the subject's colour (icon, title, teacher, «n من m» and a decorative bar once the learner has a done mark, and a "continue" button to the first lesson not done and open now: «ابدأ» with no mark yet); then announcements, the quizzes block (quiz icon) and the chapters as folding cards (`details`), each with its count or «n من m» and a bar. Each lesson row has a tick with words (done) or a decorative empty ring, the title, one small icon per kind of material it holds (with the kind words for screen readers) and its due tag. A locked chapter is a grey card with a lock (order) or calendar (date) icon, «مغلق» and a short reason line visible while folded; its lessons are plain text. From 960 px a 260 px outline column lists the chapters with their state icons beside the chapter cards.
+- **Short lock texts** (D7): «يُتاح الوصول بعد إنهاء «<chapter>» · المتبقّي: <count>» (`lockOrderShort`, the count from the existing `lockedCount`/`lockedCountOne` words) and «يُتاح الوصول في <date>» (`lockDateShort`); the date line comes first when both apply. The outline and the locked lesson page show the same text. A later locked chapter names the chapter right before it and counts every lesson left before it (AMBER R2-A).
+- **Lesson page** (`/s/<space>/read/<lesson>`): breadcrumb, title and place line, one card per material (type icon, title, type word, one tap; PDF and image open as before; a video link is a play card that opens the link), notes as text blocks, the done block, then "next lesson" as the one filled button, with previous and «العودة إلى «<subject>»» outlined (at the last lesson the back button is the strong one). From 960 px the done block and the buttons sit in a side column beside the materials (AMBER R2-G).
+- **Locked lesson page** (P6): a lock or calendar disc, the heading, the same short reason as the outline and one button back to the subject.
+- **Preview** (P13): one light banner, the first thing in the page's main area (never the school colour): eye icon, «معاينة: صفحة {learner}» and the end-preview button, which stays the first Tab stop (AMBER R2-B). No dashed frame and no bottom box; the scope and "disabled in preview" lines stay in the banner for screen readers. Nothing shows progress in a preview.
+
+**Tests:** `test/redesign/r2.test.ts` (server: AT-R2.1 … AT-R2.4, the S13 query and size budgets) and `test/redesign/r2-ux.test.ts` (browser: measured contrast, sizes, widths, Tab order, screenshots `evidence/ux/UX-107` … `UX-114`), CI job `redesign-r2`.
+
+**Known limits:** videos are not embedded (they open where they are kept, as before); no percentage on the band; the material-kind icons show the kinds present, not how many of each.
+
+**Rollback:** redeploy the earlier version: the old subject, lesson and preview pages come back; nothing stored changed.
 
 ### Reset links (AT-2, contract section 8)
 

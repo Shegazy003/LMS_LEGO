@@ -27,7 +27,7 @@ const bare = (s: string) => s.replace(/[ً-ْٰـ]/g, '');
 interface OutlineFacts {
   ticked: string[];
   chapters: { id: string; lessons: number; ticked: number; chapterTick: boolean }[];
-  ticks: { kind: string; hidden: string; glyph: string; control: boolean; focusable: boolean; hiddenVisually: boolean; hiddenFromReaders: boolean }[];
+  ticks: { kind: string; hidden: string; glyph: string; svg: boolean; control: boolean; focusable: boolean; hiddenVisually: boolean; hiddenFromReaders: boolean }[];
   plainRows: string[];
 }
 
@@ -43,6 +43,7 @@ function outlineFacts(page: Page): Promise<OutlineFacts> {
         kind: t.dataset.done ?? '',
         hidden: clean(hidden?.textContent),
         glyph: clean(t.querySelector('[aria-hidden="true"]')?.textContent),
+        svg: Boolean(t.querySelector('svg[aria-hidden="true"][data-icon="check"]')),
         control: Boolean(t.closest('a, button, input, select, textarea, summary [role="button"]')) || ['A', 'BUTTON'].includes(t.tagName),
         focusable: t.hasAttribute('tabindex') || [...t.querySelectorAll('*')].some((e) => e.hasAttribute('tabindex') || ['A', 'BUTTON', 'INPUT'].includes(e.tagName)),
         hiddenVisually: Boolean(box && box.width <= 1 && box.height <= 1 && cs?.display !== 'none' && cs?.visibility !== 'hidden'),
@@ -136,14 +137,19 @@ describe('UX-28 ticks and done tag', { concurrency: false }, () => {
       for (const c of o.chapters) assert.equal(c.chapterTick, c.lessons > 0 && c.ticked === c.lessons, `chapter ${c.id}: a tick only when every lesson is done`);
       for (const x of o.ticks) {
         assert.equal(x.hidden, t(x.kind === 'lesson' ? 'doneTag' : 'chapterAllDone'), `${x.kind} tick: its hidden words`);
-        assert.equal(x.glyph, '✓', 'a tick sign, not colour alone');
+        // LMS redesign R2 (UX-108): the sign is the check icon (aria-hidden), not the ✓ character.
+        assert.ok(x.glyph === '✓' || x.svg, 'a tick sign, not colour alone');
         assert.ok(!x.control && !x.focusable, `${x.kind} tick: not a control, not focusable`);
         assert.ok(x.hiddenVisually && !x.hiddenFromReaders, `${x.kind} tick: the words are visually hidden and read by screen readers`);
       }
-      for (const row of o.plainRows) assert.match(row, /^<li><a><\/a><\/li>$/, 'a not-done lesson is exactly as today (no circle, no extra mark)');
+      // LMS redesign R2 (UX-108): a not-done row carries the decorative empty ring (aria-hidden) and no tick.
+      for (const row of o.plainRows) {
+        assert.match(row, /^<li class="row[^"]*"><span class="ring0" aria-hidden="true"><\/span><span class="rt"><a><\/a>/, 'a not-done lesson: the decorative ring, then the title');
+        assert.ok(!row.includes('data-done'), 'a not-done lesson: no tick');
+      }
       // The accessible name of a done row starts with "Done" (the tick before the title).
       const name = await page.locator('li.is-done').first().evaluate((li) => (li.textContent ?? '').replace(/\s+/g, ' ').trim());
-      assert.ok(name.startsWith(`✓${t('doneTag')}`) || name.startsWith(`✓ ${t('doneTag')}`), `the row reads "${t('doneTag')}" before the title (${name})`);
+      assert.ok(name.startsWith(t('doneTag')) || name.startsWith(`✓${t('doneTag')}`) || name.startsWith(`✓ ${t('doneTag')}`), `the row reads "${t('doneTag')}" before the title (${name})`);
       await uxShot(page, `UX-28-${width}-${lang}${kit === 'company' ? '-company' : ''}`);
       await ctx.close();
     }
@@ -203,7 +209,8 @@ describe('UX-29 progress line on the outline', { concurrency: false }, () => {
       await page.goto(w.p.url + path);
       const line = await byIdText(page, 'done-progress');
       assert.equal(line, lang === 'en' ? 'Done: 3 of 5 lessons' : t('doneProgress', { n: '3', total: '5', count: '' }), `${lang}: the line`);
-      const under = await page.evaluate(() => document.getElementById('subject-title')?.nextElementSibling?.matches('style') ? document.getElementById('subject-title')!.nextElementSibling!.nextElementSibling?.id : document.getElementById('subject-title')?.nextElementSibling?.id);
+      // LMS redesign R2 (UX-107): right after the band's title block (the title, then the teacher line).
+      const under = await page.evaluate(() => document.getElementById('subject-title')?.parentElement?.nextElementSibling?.id);
       assert.equal(under, 'done-progress', `${lang}: right under the subject title`);
       assert.equal(await page.locator('#done-progress progress, #done-progress [role="progressbar"]').count(), 0, 'text only (no bar drawn)');
       // Digits: the same as the lesson page's place line ("N / M").

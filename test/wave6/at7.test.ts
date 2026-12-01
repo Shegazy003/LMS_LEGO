@@ -372,8 +372,38 @@ const R1A_CHANGED_TESTS: Record<string, string> = {
   'test/wave7/base-guardian.test.ts': 'R1a rows as wave 4\'s base; UX-55 row: no announcement read on a home with no card',
   'test/wave8/ux-learn.test.ts': 'R1a UX-16a row: openedOn and openNext with the S4 date, isolated in the page\'s direction and kept on one line; UX-99: `open-next wait`',
 };
-/** W7-1's additions to the workflow: the job wave-7 (W7 11.6) and the rollback job's AT-6.3 step (W7 11.6); W8-1a's job wave-8; R1a's job redesign-r1a; R1b's job redesign-r1b. */
-const W7_JOBS = ['wave-7', 'wave-8', 'redesign-r1a', 'redesign-r1b'];
+/** LMS redesign R2 (PIL-334, contract c63f0eed sections 5 and 8): old test files whose steps change, each with its rule-register row. */
+const R2_CHANGED_TESTS: Record<string, string> = {
+  'test/wave1/at2-3.test.ts': 'R2 section 8 (P4, UX-111): the lesson page\'s way back reads «العودة إلى «<subject title>»» (backToSubject), same id and href',
+  'test/wave1/ux4.test.ts': 'R2 UX-111 (AMBER R2-G): on a computer the next/previous block sits in the side column beside the materials; tablet and phone keep UX-4',
+  'test/wave2/at1.test.ts': 'R2 UX-107/UX-108: the band and chapter-card markup (progress text «n من m», tick with words, decorative ring)',
+  'test/wave2/ux-outline.test.ts': 'R2 UX-107/UX-108: the band and rows read in their R2 markup (same facts: ticks with words, progress as text, bars decorative)',
+  'test/wave3a/at4.test.ts': 'R2 UX-18 row (UX-113): the banner is the first element of main with «معاينة: صفحة {learner}»; no bottom box, so no bottom Back',
+  'test/wave3a/at5.test.ts': 'R2 S12: the job list gains redesign-r2',
+  'test/wave3a/ux.test.ts': 'R2 UX-18 row (UX-113): banner first in main, light, no dashed frame, at most 64 px, no bottom box; UX-20/UX-21/UX-25 without the bottom Back',
+  'test/wave3a/world.ts': 'R2 UX-108 (as UX-31): the learner\'s decorative empty row ring leaves the preview comparison',
+  'test/wave4/at2.test.ts': 'R2 D7/AT-R2.3: the short lock texts (lockOrderShort/lockDateShort) in place of the old full sentences',
+  'test/wave4/at3.test.ts': 'R2 D7/AT-R2.3 and UX-112 (P6): short lock texts; the locked lesson page has one button to the subject (no Go to)',
+  'test/wave4/at4.test.ts': 'R2 D7/AT-R2.3: short lock texts; the W4 base comparison reads the R2 reading pages through the shared normaliser',
+  'test/wave4/ux.test.ts': 'R2 UX-109/UX-112: UX-45/46/50 read the locked card and the P6 page (one full-width button, the band\'s continue before it in Tab order)',
+  'test/wave5/base.test.ts': 'R2 section 8: the subject page is one token in the compared body, so the announcement block is seen on the raw candidate page',
+  'test/wave6/at2.test.ts': 'R2 rule register UX-62/UX-63 row (S6 tags on the outline): AT-2.7 reads each dated item\'s S6 tag (late before today unless done, today, due) in place of dueOn; the strip-out check removes the tags',
+  'test/wave6/at7.test.ts': 'R2 S12: the job redesign-r2; this map',
+  'test/wave6/base.test.ts': 'R2 section 8: the subject page is one token in the compared body, so wave 5\'s announcement block is compared on the page kept whole (same normaliser)',
+  'test/wave6/todo.ts': 'R2 rule register UX-62/UX-63 row: dueLinesOf reads the outline\'s S6 tags; outlineTagWords and doneOnOutline added',
+  'test/wave6/ux-learner.test.ts': 'R2 rule register UX-62/UX-63 row: UX-63/64/66 read the outline\'s S6 tags (state, words, icon, <time datetime>) in place of the grey dueOn line; "no late word or colour" replaced by that row',
+  'test/wave8/at2.test.ts': 'R2 D7/AT-R2.3: lockDateShort in place of openedOn on the outline and the locked page',
+  'test/wave8/at3.test.ts': 'R2 D7/AT-R2.3: the short lock texts lockOrderShort/lockDateShort, same facts',
+  'test/wave8/at4.test.ts': 'R2 D7/AT-R2.3: lockDateShort in place of openedOn in 3 kits x 2 languages',
+  'test/wave8/ux-learn.test.ts': 'R2 D7/AT-R2.3 and UX-112 (P6): lockDateShort in place of openedOn; the locked page\'s button reads backToSubject (section 8); the reason lines sit in one .lock-reasons wrapper',
+  'test/wave8/at5.test.ts': 'R2 S13 (no new statement): AT-5.2 also allows the rows read by R2\'s two subqueries (the band\'s teacher name, the outline\'s material kinds), measured as the reads with and without them, nothing else',
+  'test/wave8/n1.ts': 'Test fault found in R2 (not an R2 change): the capture\'s done press took the real time, so the home\'s continue (newest mark) changed for every build on 30 Nov 2026; the mark clock is pinned to the fixtures\' day (stored fixtures unchanged)',
+  'test/at5/at5.test.ts': 'R2 section 8 (P4, UX-111): AT-5.9 reads the breadcrumb as subject › chapter; the kit\'s words unchanged',
+  'test/wave7/base.test.ts': 'R2 section 8 and rule register UX-62/UX-63 row: AT-5.1b compares the announcement and to-do blocks on the pages kept whole and the outline\'s due days (grey due line on W6-main, S6 tag on R2); AT-5.3\'s gate accepts the band\'s look keys and teacher name on the same subject-row read (S13, no new statement)',
+  'test/redesign/base.ts': 'R2 section 8: the R1a normaliser reads the R2 reading pages (subject, lesson) as one token each and drops the old preview bottom box on both sides',
+};
+/** W7-1's additions to the workflow: the job wave-7 (W7 11.6) and the rollback job's AT-6.3 step (W7 11.6); W8-1a's job wave-8; R1a's job redesign-r1a; R1b's job redesign-r1b; R2's job redesign-r2. */
+const W7_JOBS = ['wave-7', 'wave-8', 'redesign-r1a', 'redesign-r1b', 'redesign-r2'];
 const W7_ROLLBACK_STEP = /^W7 AT-6\.3 /;
 
 describe('W6 AT-7.5 keep working: every existing CI step and the rollback job are W6-1b-main\'s; only the named test files changed', { concurrency: false }, () => {
@@ -405,7 +435,7 @@ describe('W6 AT-7.5 keep working: every existing CI step and the rollback job ar
     assert.deepEqual(removed, [], 'no test file removed');
     // W6-1c's named files all changed; any other changed file is one W7-1 names (section 11).
     assert.deepEqual(Object.keys(CHANGED_TESTS).filter((p) => !changed.includes(p)), [], 'every file W6-1c names is changed');
-    assert.deepEqual(changed.filter((p) => !CHANGED_TESTS[p] && !W7_CHANGED_TESTS[p] && !W8_CHANGED_TESTS[p] && !R1A_CHANGED_TESTS[p]), [], 'only the named test files changed (W6-1c\'s, W7\'s, W8\'s and R1a\'s)');
-    t.diagnostic(`AT-7.5: ${steps} W6-1b-main steps unchanged in ${base.size} jobs (rollback included); ${added.length} steps added to wave-6; changed test files:\n${changed.map((p) => `${p}: ${[CHANGED_TESTS[p], W7_CHANGED_TESTS[p], W8_CHANGED_TESTS[p], R1A_CHANGED_TESTS[p]].filter(Boolean).join('; ')}`).join('\n')}`);
+    assert.deepEqual(changed.filter((p) => !CHANGED_TESTS[p] && !W7_CHANGED_TESTS[p] && !W8_CHANGED_TESTS[p] && !R1A_CHANGED_TESTS[p] && !R2_CHANGED_TESTS[p]), [], 'only the named test files changed (W6-1c\'s, W7\'s, W8\'s, R1a\'s and R2\'s)');
+    t.diagnostic(`AT-7.5: ${steps} W6-1b-main steps unchanged in ${base.size} jobs (rollback included); ${added.length} steps added to wave-6; changed test files:\n${changed.map((p) => `${p}: ${[CHANGED_TESTS[p], W7_CHANGED_TESTS[p], W8_CHANGED_TESTS[p], R1A_CHANGED_TESTS[p], R2_CHANGED_TESTS[p]].filter(Boolean).join('; ')}`).join('\n')}`);
   });
 });

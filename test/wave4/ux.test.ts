@@ -293,16 +293,17 @@ describe('UX-46 locked lesson page', { concurrency: false }, () => {
     await w?.close();
   });
 
-  const ORDER = ['#trail', 'h1#lesson-title', '#lock-tag', '#lock-reason', '#go-to', '#back-to-outline'];
+  // LMS redesign R2 (P6, UX-112): one button to the subject page; no Go to on the locked page.
+  const ORDER = ['#trail', 'h1#lesson-title', '#lock-tag', '#lock-reason', '#back-to-outline'];
   const ABSENT = '#items, #done-state, #done-control, #lesson-nav, a.go.next, a.go.prev, #next-locked, .way-on';
 
   async function check(page: Page, w: Wave1World, space: Wave1World['school'], title: string, chapter: string, label: string) {
     assert.equal(await inDomOrder(page, ORDER), 'ok', `${label}: the DOM order`);
     assert.equal(await page.$$eval(ABSENT, (x) => x.length), 0, `${label}: no intro, material, done block, Next or Previous`);
-    assert.equal(await page.$$eval('main a.button, main button', (x) => x.length), 1, `${label}: one primary button`);
-    assert.equal(await page.getAttribute('#go-to', 'href'), lessonPath(space, L(w, 'Adding fractions', space)));
-    const g = (await measure(page, '#go-to'))[0];
-    assert.ok(g.height >= 48 && g.width >= 44, `${label}: Go to ${g.width}x${g.height}`);
+    assert.equal(await page.$$eval('main a.button, main button, main a.go', (x) => x.length), 1, `${label}: one primary button`);
+    assert.equal(await page.$$eval('#go-to', (x) => x.length), 0, `${label}: no Go to (R2, P6)`);
+    const g = (await measure(page, '#back-to-outline'))[0];
+    assert.ok(g.height >= 48 && g.width >= 44, `${label}: the button ${g.width}x${g.height}`);
     assert.ok((await page.getAttribute('#back-to-outline', 'href'))!.includes(space.chapters.Fractions), `${label}: Back to the outline opens the blocking chapter`);
     // The reason is the outline's for the lesson's own chapter.
     const outline = await (await as(w, SALMA, (await page.getAttribute('html', 'lang')) as Lang)).get(subjectPath(space, space.math));
@@ -323,7 +324,7 @@ describe('UX-46 locked lesson page', { concurrency: false }, () => {
       const k = await open(browser, w, SALMA, lessonPath(space, L(w, 'Reading decimals', space)), { width, lang });
       await check(k.page, w, space, 'Reading decimals', 'Decimals', `${width} ${lang} ${kit}`);
       if (width === 'phone') {
-        assert.ok(await k.page.evaluate(() => { const a = document.querySelector('#go-to')!.getBoundingClientRect(); return a.width >= document.querySelector('#locked-lesson')!.getBoundingClientRect().width - 1; }), 'full width on phone');
+        assert.ok(await k.page.evaluate(() => { const a = document.querySelector('#back-to-outline')!.getBoundingClientRect(); const c = document.querySelector('#locked-lesson')!; const cs = getComputedStyle(c); return a.width >= c.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 1; }), 'full width on phone (R2: of the card content)');
       }
       await uxShot(k.page, `UX-46-${width}-${lang}${kit === 'school' ? '' : `-${kit}`}`);
       await k.ctx.close();
@@ -339,7 +340,8 @@ describe('UX-46 locked lesson page', { concurrency: false }, () => {
     assert.ok(await pv.page.$('.preview-banner'), 'the preview banner');
     assert.equal(await inDomOrder(pv.page, ORDER), 'ok', 'preview: the DOM order');
     assert.equal(await pv.page.$$eval(ABSENT, (x) => x.length), 0, 'preview: nothing of the lesson');
-    assert.ok((await pv.page.getAttribute('#go-to', 'href'))!.includes('/preview/read/'), 'Go to as a preview address');
+    // LMS redesign R2 (P6): no Go to; the one button is a preview address.
+    assert.ok((await pv.page.getAttribute('#back-to-outline', 'href'))!.includes('/preview/learn/'), 'the button as a preview address');
     await uxShot(pv.page, 'UX-46-phone-ar-preview');
     await pv.ctx.close();
   });
@@ -380,8 +382,9 @@ describe('UX-47 lesson end and status lines around a lock', { concurrency: false
       assert.ok(block.bg === 'rgba(0, 0, 0, 0)' || block.bg === 'transparent', `no fill (${block.bg})`);
       assert.ok(block.tag !== 'A' && block.tag !== 'BUTTON');
       assert.ok((await focusable(page, '#next-locked')).every((x) => !x), 'not focusable');
-      const reason = t('lockedReason', { title: 'Fractions', count: t('lockedCountOne', { lesson: t('lesson').toLocaleLowerCase(lang) }) });
-      if (lang === 'en') assert.equal(reason, 'Opens when Chapter: Fractions is done (1 lesson left).', 'the contract\'s sentence');
+      // LMS redesign R2 (AT-R2.3): the short text.
+      const reason = t('lockOrderShort', { title: 'Fractions', count: t('lockedCountOne', { lesson: t('lesson').toLocaleLowerCase(lang) }) });
+      if (lang === 'en') assert.equal(reason, 'Available after “Fractions” · 1 lesson left', 'the contract\'s sentence');
       for (const part of [t('nextLesson', { title: 'Reading decimals' }), t('lockedTag'), reason]) assert.ok(block.text.includes(part), `${lang}: "${part}" in "${block.text}"`);
       // Tab: the done button, then Previous.
       await page.focus('#done-control button');
@@ -665,7 +668,7 @@ describe('UX-50 widths, sizes, contrast and keyboard for chapters in order', { c
       const goAt = stops.findIndex((x) => x.id === 'go-to');
       const foldAt = stops.findIndex((x) => x.region === 'fold-all');
       const summaries = stops.map((x, i) => [x, i] as const).filter(([x]) => x.tag === 'summary');
-      assert.ok(goAt > 0 && stops.slice(0, goAt).every((x) => x.region === 'top-nav' || x.region === 'chrome'), `${lang}: Go to right after the top navigation (${stops.map((x) => x.id || x.tag).join(' ')})`);
+      assert.ok(goAt > 0 && stops.slice(0, goAt).every((x) => x.region === 'top-nav' || x.region === 'chrome' || x.id === 'band-continue' /* R2 (UX-107): the band's continue comes first */), `${lang}: Go to right after the top navigation (${stops.map((x) => x.id || x.tag).join(' ')})`);
       assert.ok(foldAt > goAt, `${lang}: then Expand all / Collapse all`);
       assert.ok(summaries.length === 5 && summaries[0][1] > foldAt, `${lang}: then each chapter summary (${summaries.length})`);
       assert.ok(stops.every((x) => !x.locked), `${lang}: locked lesson titles are skipped`);

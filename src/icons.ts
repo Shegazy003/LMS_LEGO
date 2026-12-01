@@ -20,6 +20,12 @@ const PATHS = {
   bell: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 20.5h4"/>',
   eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
   play: '<path d="M8 5.5v13l10.5-6.5z"/>',
+  // LMS redesign wave R2 (S5, UX-108, UX-110): the material kinds (the video's is "play") and the quiz block.
+  pdf: '<path d="M6 3.5h8l4.5 4.5v12.5H6z"/><path d="M14 3.5V8h4.5M8.5 13h7M8.5 16.5h5"/>',
+  image: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="m4 17 5-4.5 4 3.5 3-2.5 4.5 3.5"/>',
+  link: '<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/>',
+  note: '<path d="M5 4.5h14v11l-4 4H5z"/><path d="M15 19.5v-4h4M8.5 9h7M8.5 12.5h5"/>',
+  quiz: '<circle cx="12" cy="12" r="8.5"/><path d="M9.5 9.5a2.6 2.6 0 1 1 3.4 2.5c-.6.2-.9.7-.9 1.3v.4M12 16.7v.3"/>',
   /** The neutral subject icon ("book"), every subject's until a teacher chooses one (S7, wave R1b). */
   book: '<path d="M4 5.5c3-1.3 5.6-1.3 8 .5 2.4-1.8 5-1.8 8-.5v13c-3-1.3-5.6-1.3-8 .5-2.4-1.8-5-1.8-8-.5z"/><path d="M12 6v13"/>',
   // LMS redesign wave R1b (S7, UX-101): the other fifteen subject icons a teacher may choose (src/look.ts ICONS).
@@ -42,9 +48,10 @@ const PATHS = {
 
 export type IconName = keyof typeof PATHS;
 
-/** An inline icon, decorative: aria-hidden, never focusable. Flipped in RTL where it points (chevrons). */
+/** An inline icon, decorative: aria-hidden, never focusable (an inline SVG with no link is not a Tab stop; LMS redesign R2 drops
+ * the old `focusable="false"` to keep pages within the S13 HTML budget). Flipped in RTL where it points (chevrons). */
 export function icon(name: IconName, cls = ''): ReturnType<typeof html> {
-  return html`<svg class="ico${cls ? ` ${cls}` : ''}" data-icon="${name}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${raw(PATHS[name])}</svg>`;
+  return html`<svg class="ico${cls ? ` ${cls}` : ''}" data-icon="${name}" viewBox="0 0 24 24" aria-hidden="true">${raw(PATHS[name])}</svg>`;
 }
 
 /** A decorative progress ring (UX-29: the progress is told in words beside it). */

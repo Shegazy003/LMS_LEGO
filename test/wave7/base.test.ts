@@ -187,6 +187,14 @@ function spyOn(t: Twin): () => string[] {
 /** Wave 6's to-do block and due lines of a page, as one text (compared byte for byte). */
 const waveSix = (body: string) => [...body.matchAll(/<section id="todo"[\s\S]*?<\/section>|<span class="due-line"[^>]*>[\s\S]*?<\/span>/g)].map((m) => m[0]).join('\n');
 
+/** Wave 6's to-do block of a page (empty when none). */
+const todoBlock = (body: string) => /<section id="todo"[\s\S]*?<\/section>/.exec(body)?.[0] ?? '';
+/** W6-main's raw page: the day of each grey due line (`dueOn`), in page order. */
+const dueLineDays = (raw: string) => [...raw.matchAll(/<span class="due-line">[\s\S]*?<time datetime="(\d{4}-\d{2}-\d{2})">/g)].map((m) => m[1]);
+/** R2's raw page: the day of each S6 tag on the outline, in page order ("today" carries no date: the pinned day W6-c). */
+const s6TagDays = (raw: string) => [...raw.matchAll(/<span class="tag (late|today|due)">([\s\S]*?)<\/span><\/span>/g)]
+  .map((m) => (m[1] === 'today' ? new Date(AT.noon).toISOString().slice(0, 10) : /<time datetime="(\d{4}-\d{2}-\d{2})">/.exec(m[2])?.[1] ?? '?'));
+
 /** One address on both products, each under the statement spy. */
 async function same(p: Pair, who: Who, method: 'GET' | 'POST', path: string, out: Result[], fields: Record<string, string> = {}): Promise<{ res: Response; body: string; links: string[] }> {
   const stopBase = spyOn(p.base);
@@ -229,11 +237,23 @@ async function same(p: Pair, who: Who, method: 'GET' | 'POST', path: string, out
   const card = cut !== cb0;
   if (card && !teacher) problems.push('a quiz card on a page that is not a teacher page');
   if (cut !== bb) problems.push(`another body ${firstDifference(bb, cut)}`);
-  const annB = annBlock(bb);
-  if (annB !== annBlock(cut)) problems.push('another announcement block');
+  // LMS redesign R2 (PIL-334, section 8): the subject page is one token in the compared body (test/redesign/base.ts), so wave 5's
+  // announcement block and wave 6's to-do block are compared on the pages kept whole (as test/wave6/base.test.ts does). Wave 6's
+  // grey due lines on the outline are R2's S6 tags (rule register UX-62/UX-63 row): the same days, in the same order, are compared.
+  const whole = (body: string, url: string) => r1aNormal(d9People(body.split(url).join('[product]')), undefined, true);
+  const wb = whole(bodyB, p.base.url);
+  const wc = whole(bodyC, p.cand.url);
+  const annB = annBlock(wb);
+  if (annB !== annBlock(wc)) problems.push('another announcement block');
   const six = waveSix(bb);
   if (six !== waveSix(cut)) problems.push('another to-do block or due line');
-  out.push({ what, who: who.who, path, status: rc.status, teacher, card, ann: Boolean(annB), todo: six.length > 0, cards: /<ul id="my-list"/.test(bodyC), emptyHome: /<main class="[^"]*\bhome\b/.test(bodyC) && !/<ul id="my-list"/.test(bodyC), problem: problems.length ? problems.join('; ') : null, reads: { base: sb0, cand: sc0 } });
+  const todoB = todoBlock(wb);
+  if (todoB !== todoBlock(wc)) problems.push('another to-do block');
+  // The outline only (a subject page or its preview): the R1a home's to-do rows are R1a's (UX-62 row) and already compared as one token.
+  const outline = SUBJECT_PAGES.some((re) => re.test(path));
+  const daysB = outline ? dueLineDays(bodyB) : [];
+  if (outline && daysB.join() !== s6TagDays(bodyC).join()) problems.push(`other due days: W6-main ${daysB.join()}, candidate ${s6TagDays(bodyC).join()}`);
+  out.push({ what, who: who.who, path, status: rc.status, teacher, card, ann: Boolean(annB), todo: six.length > 0 || todoB.length > 0 || daysB.length > 0, cards: /<ul id="my-list"/.test(bodyC), emptyHome: /<main class="[^"]*\bhome\b/.test(bodyC) && !/<ul id="my-list"/.test(bodyC), problem: problems.length ? problems.join('; ') : null, reads: { base: sb0, cand: sc0 } });
   // The crawl follows main's own links (R1a: the learner home is one token in the compared body).
   return { res: rb, body: bb, links: linksOf(bodyB) };
 }
@@ -505,8 +525,10 @@ describe('W7 AT-5.2 reads at W7-e: the quiz list, the editor of QL, QL\'s result
 
 // ------------------------------------------------- AT-5.3 at W7-e ----
 
-/** The readable-subject statement every learner address starts with (src/learning.ts readableSubject). */
-const SUBJECT_GATE = /^SELECT s\.id, s\.title, s\.publisher_user_id, s\.is_published, s\.chapters_in_order FROM subject s WHERE s\.id = \? AND s\.space_id = \?$/;
+/** The readable-subject statement every learner address starts with (src/learning.ts readableSubject). LMS redesign R2 (PIL-334,
+ * UX-107, S13): the band's look keys and teacher name ride on that same statement (no new one), so its column list may end
+ * with exactly those; the gate is still the one subject-row read. */
+const SUBJECT_GATE = /^SELECT s\.id, s\.title, s\.publisher_user_id, s\.is_published, s\.chapters_in_order(?:, s\.look_colour, s\.look_icon, \(SELECT u\.display_name FROM user u WHERE u\.id = s\.publisher_user_id\) AS publisher_name)? FROM subject s WHERE s\.id = \? AND s\.space_id = \?$/;
 /** The subject page's quiz statement (src/quiz.ts learnerQuizzes). */
 const QUIZ_SECTION = /FROM quiz LEFT JOIN quiz_attempt a ON[\s\S]*WHERE quiz\.space_id = \? AND quiz\.subject_id = \?/;
 /** The take and result pages' quiz read (src/quiz.ts quizToTake). */

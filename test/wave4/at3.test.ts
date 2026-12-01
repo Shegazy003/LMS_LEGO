@@ -19,8 +19,9 @@ import {
 } from './world.ts';
 
 const CHAPTERS = ['Fractions', 'Empty chapter', 'Decimals', 'Percent', 'Review'];
-const first = (title: string, left: string) => `Opens when Chapter: ${title} is done (${left} left).`;
-const later = (left: string) => `Opens when everything before it is done (${left} left).`;
+// LMS redesign R2 (PIL-334, contract section 8, AT-R2.3): the short lock texts (lockOrderShort; a later chapter names the chapter right before it, R2-A).
+const first = (title: string, left: string) => `Available after “${title}” · ${left} left`;
+const later = (before: string, left: string) => `Available after “${before}” · ${left} left`;
 
 /** Each shown chapter's reason on Salma's outline (null: open; chapters not on the page left out), and the order box's Go to. */
 async function outlineState(c: Client, s: SpaceIds): Promise<{ html: string; locks: Record<string, string | null>; order: string[]; goTo: string | null; progress: string }> {
@@ -107,9 +108,9 @@ describe('W4 AT-3.1 undo: what comes after is locked again with the reader\'s ma
     const kept = (await marks(w)).find((m) => m.lesson_id === s.lessons['Reading decimals']);
     assert.deepEqual(kept, decimalsMark, 'her mark on Reading decimals stays stored (row and time unchanged)');
     const o = await outlineState(salma, s);
-    assert.deepEqual(o.locks, { Fractions: null, 'Empty chapter': null, Decimals: first('Fractions', '1 lesson'), Percent: later('1 lesson'), Review: later('2 lessons') },
+    assert.deepEqual(o.locks, { Fractions: null, 'Empty chapter': null, Decimals: first('Fractions', '1 lesson'), Percent: later('Decimals', '1 lesson'), Review: later('Percent', '2 lessons') },
       'the marked Reading decimals is not left to do');
-    assert.match(o.html, new RegExp(`<li class="is-done"><span class="tick" data-done="lesson">[\\s\\S]*?</span></span><span class="lock-item" data-lesson="${s.lessons['Reading decimals']}"`), 'ticked on the outline (inside the locked chapter)');
+    assert.match(o.html, new RegExp(`<li class="row is-done"><span class="tick" data-done="lesson">[\\s\\S]*?</span></span><span class="rt"><span class="lock-item" data-lesson="${s.lessons['Reading decimals']}"`), 'ticked on the outline (inside the locked chapter)');
     assert.equal(o.progress, 'Done: 2 of 5 lessons', 'and counted');
     assert.equal(o.goTo, 'Go to: Comparing fractions');
 
@@ -177,7 +178,7 @@ describe('W4 AT-3.2 a lesson added to a finished chapter locks what follows agai
     });
     const quiz = await lessonIdByTitle(w, s, 'Fractions quiz');
     let o = await outlineState(salma, s);
-    assert.deepEqual(o.locks, { Fractions: null, 'Empty chapter': null, Decimals: first('Fractions', '1 lesson'), Percent: later('1 lesson'), Review: later('2 lessons') }, 'Decimals and every later chapter locked again');
+    assert.deepEqual(o.locks, { Fractions: null, 'Empty chapter': null, Decimals: first('Fractions', '1 lesson'), Percent: later('Decimals', '1 lesson'), Review: later('Percent', '2 lessons') }, 'Decimals and every later chapter locked again');
     assert.equal(o.goTo, 'Go to: Fractions quiz');
     assert.ok((await lessonState(salma, s, s.lessons['Reading decimals'])).locked, 'Reading decimals locked');
 
@@ -201,7 +202,7 @@ describe('W4 AT-3.2 a lesson added to a finished chapter locks what follows agai
       assert.equal((await hadeer.post(`/s/${s.id}/publish/compose/${quiz}/restore`, {})).status, 303, 'Hadeer restores Fractions quiz');
     });
     o = await outlineState(salma, s);
-    assert.deepEqual(o.locks, { Fractions: null, 'Empty chapter': null, Decimals: first('Fractions', '1 lesson'), Percent: later('1 lesson'), Review: later('2 lessons') }, 'restoring it locks them again');
+    assert.deepEqual(o.locks, { Fractions: null, 'Empty chapter': null, Decimals: first('Fractions', '1 lesson'), Percent: later('Decimals', '1 lesson'), Review: later('Percent', '2 lessons') }, 'restoring it locks them again');
     assert.equal(o.goTo, 'Go to: Fractions quiz');
 
     // Off again: the add-lesson forms and the restore actions are today's.
@@ -224,7 +225,7 @@ describe('W4 AT-3.3 order changes: the blocking chapter removed and restored, a 
     await setOrder(w, true, { by: hadeer });
     await markAt(w, salma, ['Adding fractions', 'Comparing fractions']);
     const start = await outlineState(salma, s);
-    assert.deepEqual(start.locks, { Fractions: null, 'Empty chapter': null, Decimals: null, Percent: first('Decimals', '1 lesson'), Review: later('2 lessons') }, 'set-up: Decimals blocks');
+    assert.deepEqual(start.locks, { Fractions: null, 'Empty chapter': null, Decimals: null, Percent: first('Decimals', '1 lesson'), Review: later('Percent', '2 lessons') }, 'set-up: Decimals blocks');
 
     // Removing the chapter that blocks (Decimals, with Reading decimals not done) opens what follows; restoring it locks again.
     await keepsMarks(w, 'removing Decimals', async () => {
@@ -271,7 +272,7 @@ describe('W4 AT-3.3 order changes: the blocking chapter removed and restored, a 
     }
     o = await outlineState(salma, s);
     assert.deepEqual(o.order, ['Fractions', 'Empty chapter', 'Percent', 'Decimals', 'Review'], 'Percent above Decimals');
-    assert.deepEqual(o.locks, { Fractions: null, 'Empty chapter': null, Percent: null, Decimals: first('Percent', '1 lesson'), Review: later('2 lessons') });
+    assert.deepEqual(o.locks, { Fractions: null, 'Empty chapter': null, Percent: null, Decimals: first('Percent', '1 lesson'), Review: later('Decimals', '2 lessons') }); // R2-A: Decimals now comes right before Review
     assert.equal(o.goTo, 'Go to: What is a percent');
     assert.ok(!(await lessonState(salma, s, s.lessons['What is a percent'])).locked, 'What is a percent opens');
     assert.ok((await lessonState(salma, s, s.lessons['Reading decimals'])).locked, 'Reading decimals is locked');
@@ -297,7 +298,7 @@ describe('W4 AT-3.4 a lesson moved to another chapter (a database update, as no 
     // A not-done lesson into the finished Fractions locks what follows.
     await move('What is a percent', 'Fractions');
     let o = await outlineState(salma, s);
-    assert.deepEqual(o.locks, { Fractions: null, 'Empty chapter': null, Decimals: first('Fractions', '1 lesson'), Percent: null, Review: later('2 lessons') }, 'Percent is empty now (never locked); Decimals and Review locked');
+    assert.deepEqual(o.locks, { Fractions: null, 'Empty chapter': null, Decimals: first('Fractions', '1 lesson'), Percent: null, Review: later('Decimals', '2 lessons') }, 'Percent is empty now (never locked); Decimals and Review locked');
     assert.equal(o.goTo, 'Go to: What is a percent');
     assert.ok((await lessonState(salma, s, s.lessons['Reading decimals'])).locked, 'Reading decimals locked');
     await move('What is a percent', 'Percent');
@@ -307,10 +308,10 @@ describe('W4 AT-3.4 a lesson moved to another chapter (a database update, as no 
     const mark = (await marks(w)).find((m) => m.lesson_id === s.lessons['Adding fractions']);
     await move('Adding fractions', 'Decimals');
     o = await outlineState(salma, s);
-    assert.deepEqual(o.locks, { Fractions: null, 'Empty chapter': null, Decimals: null, Percent: first('Decimals', '1 lesson'), Review: later('2 lessons') }, 'its mark counts in Decimals (1 lesson left there, not 2)');
+    assert.deepEqual(o.locks, { Fractions: null, 'Empty chapter': null, Decimals: null, Percent: first('Decimals', '1 lesson'), Review: later('Percent', '2 lessons') }, 'its mark counts in Decimals (1 lesson left there, not 2)');
     assert.deepEqual((await marks(w)).find((m) => m.lesson_id === s.lessons['Adding fractions']), mark, 'its mark kept');
     const decimals = o.html.slice(o.html.indexOf(`id="chapter-${s.chapters.Decimals}"`), o.html.indexOf('</details>', o.html.indexOf(`id="chapter-${s.chapters.Decimals}"`)));
-    assert.match(decimals, new RegExp(`<li class="is-done">[\\s\\S]*?data-lesson="${s.lessons['Adding fractions']}"`), 'ticked in the chapter it is in now');
+    assert.match(decimals, new RegExp(`<li class="row is-done">[\\s\\S]*?data-lesson="${s.lessons['Adding fractions']}"`), 'ticked in the chapter it is in now');
     assert.equal(o.progress, 'Done: 2 of 5 lessons', 'still counted');
   });
 });
@@ -333,7 +334,7 @@ describe('W4 AT-3.5 switching while learners are part-way: on locks Decimals and
     for (const round of [1, 2]) {
       await keepsMarks(w, `switching on (${round})`, () => setOrder(w, true));
       const on = await outlineState(salma, s);
-      assert.deepEqual(on.locks, { Fractions: null, 'Empty chapter': null, Decimals: first('Fractions', '1 lesson'), Percent: later('1 lesson'), Review: later('2 lessons') }, 'on: Decimals and later locked');
+      assert.deepEqual(on.locks, { Fractions: null, 'Empty chapter': null, Decimals: first('Fractions', '1 lesson'), Percent: later('Decimals', '1 lesson'), Review: later('Percent', '2 lessons') }, 'on: Decimals and later locked');
       assert.equal(on.goTo, 'Go to: Comparing fractions');
       assert.equal(on.progress, 'Done: 2 of 5 lessons', 'her marks kept and counted');
       assert.ok((await lessonState(salma, s, s.lessons['Reading decimals'])).locked, 'Reading decimals locked (her mark there kept)');

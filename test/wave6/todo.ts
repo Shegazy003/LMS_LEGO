@@ -120,13 +120,37 @@ export function guardianLineFor(t: (key: string, v?: Record<string, string>) => 
 export const shape = (v: TodoView | null) => (v ? v.groups.map((g) => ({ key: g.key, count: g.heading, ids: g.items.map((i) => i.id) })) : null);
 export const idsIn = (v: TodoView | null, key: TodoGroupView['key']) => v?.groups.find((g) => g.key === key)?.items.map((i) => i.id) ?? [];
 
-/** The due lines of an outline page (UX-63): chapter id or lesson id → the line's text. */
+/** The S6 tag of an outline item (LMS redesign R2, product-contract section 5 rule register, UX-62/UX-63 row: "S6 tags … on the
+ * outline", replacing wave 6's dueOn line): its markup, its words in the second group. */
+export const OUTLINE_TAG = /<span class="tag (late|today|due)"><svg[\s\S]*?<\/svg><span>([\s\S]*?)<\/span><\/span>/;
+
+/** The words an outline item's S6 tag says (R2): late before today unless done, today, else due; the day S4's (dayLabel). */
+export function outlineTagWords(t: (key: string, v?: Record<string, string>) => string, lang: 'ar' | 'en', iso: string, today: string, done = false): string {
+  const day = dayLabel(iso, lang, today);
+  return done || iso > today ? t('tagDue', { date: day }) : iso === today ? t('tagToday') : t('tagLate', { date: day });
+}
+
+/** The due tags of an outline page (UX-63, R2: S6 tags): chapter id or lesson id → the tag's words. */
 export function dueLinesOf(html: string): Map<string, string> {
   const out = new Map<string, string>();
   for (const m of html.matchAll(/<details class="card fold[^"]*" id="chapter-([^"]+)"[\s\S]*?<summary>([\s\S]*?)<\/summary>([\s\S]*?)<\/details>/g)) {
-    const chapterLine = /<span class="due-line">([\s\S]*?)<\/span><\/span> <span class="count/.exec(m[2]);
-    if (chapterLine) out.set(m[1], textOf(chapterLine[1]));
-    for (const li of m[3].matchAll(/<li class="(?:is-done )?due-dated">[\s\S]*?data-lesson="([^"]+)"[\s\S]*?<span class="due-line">([\s\S]*?)<\/span><\/li>/g)) out.set(li[1], textOf(li[2]));
+    const head = /<span class="head">([\s\S]*?)<\/span> <span class="count/.exec(m[2]);
+    const chapterTag = head && OUTLINE_TAG.exec(head[1]);
+    if (chapterTag) out.set(m[1], textOf(chapterTag[2]));
+    for (const li of m[3].matchAll(/<li class="row(?: is-done)? due-dated">[\s\S]*?data-lesson="([^"]+)"([\s\S]*?)<\/li>/g)) {
+      const tag = OUTLINE_TAG.exec(li[2]);
+      if (tag) out.set(li[1], textOf(tag[2]));
+    }
+  }
+  return out;
+}
+
+/** The outline's done items (ticks): lesson ids of done rows and chapter ids with the all-done tick. */
+export function doneOnOutline(html: string): Set<string> {
+  const out = new Set<string>();
+  for (const m of html.matchAll(/<details class="card fold[^"]*" id="chapter-([^"]+)"[\s\S]*?<summary>([\s\S]*?)<\/summary>([\s\S]*?)<\/details>/g)) {
+    if (m[2].includes('data-done="chapter"')) out.add(m[1]);
+    for (const li of m[3].matchAll(/<li class="row is-done[^"]*">[\s\S]*?data-lesson="([^"]+)"/g)) out.add(li[1]);
   }
   return out;
 }

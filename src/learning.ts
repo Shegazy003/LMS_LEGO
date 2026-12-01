@@ -27,7 +27,13 @@ export interface SubjectRow {
   /** LMS redesign R1b (S7): the chosen colour and icon keys (NULL: automatic); read only by the subject editor. */
   look_colour?: string | null;
   look_icon?: string | null;
+  /** LMS redesign R2 (UX-107): the responsible publisher's display name (null without one), from the same read, for the subject band. */
+  publisher_name?: string | null;
 }
+
+/** LMS redesign R2 (UX-107, S13): the one subject-row read of a reading page, with the look keys and the teacher's
+ * display name for the subject band (no new statement). */
+const SUBJECT_ROW_SQL = 'SELECT s.id, s.title, s.publisher_user_id, s.is_published, s.chapters_in_order, s.look_colour, s.look_icon, (SELECT u.display_name FROM user u WHERE u.id = s.publisher_user_id) AS publisher_name FROM subject s WHERE s.id = ? AND s.space_id = ?';
 
 
 export interface SubjectItem {
@@ -39,7 +45,8 @@ export interface SubjectItem {
 export interface OutlineChapter {
   id: string;
   title: string;
-  lessons: { id: string; title: string; due_on?: string | null }[];
+  /** LMS redesign R2 (UX-108): `kinds`, the kinds of a lesson's materials, from the same read (in MATERIAL_KINDS order). */
+  lessons: { id: string; title: string; due_on?: string | null; kinds?: MaterialKind[] }[];
   /** LMS wave 6 (section 5.5): the due date of the chapter (null without one), from the same outline read; each lesson carries its own. */
   due_on?: string | null;
   /** LMS wave 8 (section 3.1, D2): the opening date (null without one) and the before-opening choice (1 hidden, 0 shown locked), from the same outline read. */
@@ -320,10 +327,7 @@ export async function previewCards(db: Db, spaceId: string, previewer: Previewer
 
 /** A subject this person may preview (section 4.1), published or not; null otherwise. */
 export async function previewableSubject(db: Db, spaceId: string, previewer: Previewer, subjectId: string): Promise<SubjectRow | null> {
-  const subject = await db.first<SubjectRow>(
-    'SELECT s.id, s.title, s.publisher_user_id, s.is_published, s.chapters_in_order FROM subject s WHERE s.id = ? AND s.space_id = ?',
-    subjectId, spaceId,
-  );
+  const subject = await db.first<SubjectRow>(SUBJECT_ROW_SQL, subjectId, spaceId);
   if (!subject) return null;
   return previewer.kind === 'admin' || subject.publisher_user_id === previewer.userId ? subject : null;
 }
@@ -565,10 +569,7 @@ async function assignedToLearner(db: Db, spaceId: string, subjectId: string, use
 /** The subject, when this person may read it in this space; otherwise null
  * (whether it does not exist, is in another space, or is not theirs). */
 export async function readableSubject(db: Db, space: CurrentSpace, userId: string, subjectId: string): Promise<SubjectRow | null> {
-  const subject = await db.first<SubjectRow>(
-    'SELECT s.id, s.title, s.publisher_user_id, s.is_published, s.chapters_in_order FROM subject s WHERE s.id = ? AND s.space_id = ?',
-    subjectId, space.id,
-  );
+  const subject = await db.first<SubjectRow>(SUBJECT_ROW_SQL, subjectId, space.id);
   if (!subject) return null;
   if (space.roles.includes('admin')) return subject;
   if (space.roles.includes('publisher') && subject.publisher_user_id === userId) return subject;
@@ -584,8 +585,10 @@ export async function readableSubject(db: Db, space: CurrentSpace, userId: strin
 export async function outline(db: Db, spaceId: string, subjectId: string): Promise<OutlineChapter[]> {
   // LMS wave 6 (section 6.1): the outline read gains the two due_on columns, no new statement.
   // LMS wave 8 (section 3.6): and the opening date and choice of each chapter, no new statement.
-  const rows = await db.all<{ chapter_id: string; chapter_title: string; chapter_due: string | null; opens_on: string | null; opens_hidden: number; lesson_id: string | null; lesson_title: string | null; lesson_due: string | null }>(
-    `SELECT c.id AS chapter_id, c.title AS chapter_title, c.due_on AS chapter_due, c.opens_on, c.opens_hidden, l.id AS lesson_id, l.title AS lesson_title, l.due_on AS lesson_due
+  // LMS redesign R2 (UX-108, S13): and the kinds of each lesson's materials (not removed), no new statement.
+  const rows = await db.all<{ chapter_id: string; chapter_title: string; chapter_due: string | null; opens_on: string | null; opens_hidden: number; lesson_id: string | null; lesson_title: string | null; lesson_due: string | null; kinds: string | null }>(
+    `SELECT c.id AS chapter_id, c.title AS chapter_title, c.due_on AS chapter_due, c.opens_on, c.opens_hidden, l.id AS lesson_id, l.title AS lesson_title, l.due_on AS lesson_due,
+            (SELECT group_concat(DISTINCT m.kind) FROM material m WHERE m.space_id = l.space_id AND m.lesson_id = l.id AND m.removed_at IS NULL) AS kinds
        FROM chapter c LEFT JOIN lesson l ON l.chapter_id = c.id AND l.space_id = c.space_id AND l.removed_at IS NULL
       WHERE c.space_id = ? AND c.subject_id = ? AND c.removed_at IS NULL
       ORDER BY c.position, c.title, c.id, l.position, l.title, l.id`,
@@ -595,10 +598,16 @@ export async function outline(db: Db, spaceId: string, subjectId: string): Promi
   for (const r of rows) {
     let ch = chapters.at(-1);
     if (!ch || ch.id !== r.chapter_id) chapters.push((ch = { id: r.chapter_id, title: r.chapter_title, lessons: [], due_on: r.chapter_due ?? null, opens_on: r.opens_on ?? null, opens_hidden: Number(r.opens_hidden ?? 0) }));
-    if (r.lesson_id) ch.lessons.push({ id: r.lesson_id, title: r.lesson_title ?? '', due_on: r.lesson_due ?? null });
+    if (r.lesson_id) {
+      const present = new Set((r.kinds ?? '').split(','));
+      ch.lessons.push({ id: r.lesson_id, title: r.lesson_title ?? '', due_on: r.lesson_due ?? null, kinds: MATERIAL_KINDS.filter((k) => present.has(k)) });
+    }
   }
   return chapters;
 }
+
+/** The five material kinds in the order their icons show (S5). */
+export const MATERIAL_KINDS: readonly MaterialKind[] = ['pdf', 'image', 'video_link', 'link', 'note'];
 
 export function findLesson(db: Db, spaceId: string, lessonId: string): Promise<LessonRow | null> {
   return db.first<LessonRow>(

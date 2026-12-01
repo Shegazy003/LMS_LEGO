@@ -2529,6 +2529,125 @@ jobs:
         with:
           name: evidence-redesign-r1b
           path: evidence/
+  # LMS redesign wave R2 (product-contract v2 on PIL-322, section 8; ux-plan
+  # UX-107 to UX-114): the subject page, the lesson page, the locked lesson page,
+  # the short lock texts and the light preview frame, in the seeded world
+  # (test/redesign/r2.test.ts, r2-ux.test.ts). Each acceptance sub-test and each
+  # UX item is its own step; the screenshots under evidence/ux/ are evidence
+  # only, not the gate.
+  redesign-r2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      WRANGLER_SEND_METRICS: "false"
+      LMS_TEST_RUNTIME: in-process
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install (lockfile only, when present)
+        run: if [ -f package-lock.json ]; then npm ci; fi
+      - name: Read the Playwright version
+        id: playwright
+        run: |
+          echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+          echo "image=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
+      - name: Cache Chromium for the browser test
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.image }}-${{ steps.playwright.outputs.version }}-chromium
+      - name: Install Chromium for the browser test
+        timeout-minutes: 10
+        run: |
+          npx playwright install-deps chromium
+          for attempt in 1 2 3; do
+            timeout 180 npx playwright install chromium && exit 0
+            echo "::warning::Chromium install attempt $attempt did not finish; retrying"
+            sleep 10
+          done
+          exit 1
+      - name: Build the static assets (fonts and licence)
+        run: npm run build:assets
+      - name: AT-R2.1a band order colour and parts
+        if: success() || failure()
+        run: npm run test:redesign -- --test-name-pattern='^AT-R2.1a ' test/redesign/r2.test.ts
+      - name: AT-R2.1b chapter cards with count and bar
+        if: success() || failure()
+        run: npm run test:redesign -- --test-name-pattern='^AT-R2.1b ' test/redesign/r2.test.ts
+      - name: AT-R2.1c rows tick or ring and material kinds
+        if: success() || failure()
+        run: npm run test:redesign -- --test-name-pattern='^AT-R2.1c ' test/redesign/r2.test.ts
+      - name: AT-R2.1d due tags by S6
+        if: success() || failure()
+        run: npm run test:redesign -- --test-name-pattern='^AT-R2.1d ' test/redesign/r2.test.ts
+      - name: AT-R2.1e locked chapter cards
+        if: success() || failure()
+        run: npm run test:redesign -- --test-name-pattern='^AT-R2.1e ' test/redesign/r2.test.ts
+      - name: AT-R2.1f outline column and no sideways scroll
+        if: success() || failure()
+        run: npm run test:redesign -- --test-name-pattern='^AT-R2.1f ' test/redesign/r2-ux.test.ts
+      - name: AT-R2.1g subject page S13 budget
+        if: success() || failure()
+        run: npm run test:redesign -- --test-name-pattern='^AT-R2.1g ' test/redesign/r2.test.ts
+      - name: AT-R2.2a material cards per kind
+        if: success() || failure()
+        run: npm run test:redesign -- --test-name-pattern='^AT-R2.2a ' test/redesign/r2.test.ts
+      - name: AT-R2.2b done toggle and focus
+        if: success() || failure()
+        run: npm run test:redesign -- --test-name-pattern='^AT-R2.2b ' test/redesign/r2.test.ts
+      - name: AT-R2.2c next lesson the strongest button
+        if: success() || failure()
+        run: npm run test:redesign -- --test-name-pattern='^AT-R2.2c ' test/redesign/r2.test.ts
+      - name: AT-R2.2d locked lesson page
+        if: success() || failure()
+        run: npm run test:redesign -- --test-name-pattern='^AT-R2.2d ' test/redesign/r2.test.ts
+      - name: AT-R2.2e lesson page S13 budget
+        if: success() || failure()
+        run: npm run test:redesign -- --test-name-pattern='^AT-R2.2e ' test/redesign/r2.test.ts
+      - name: AT-R2.3 short lock texts same facts
+        if: success() || failure()
+        run: npm run test:redesign -- --test-name-pattern='^AT-R2.3 ' test/redesign/r2.test.ts
+      - name: AT-R2.4a preview banner first in main
+        if: success() || failure()
+        run: npm run test:redesign -- --test-name-pattern='^AT-R2.4a ' test/redesign/r2.test.ts
+      - name: AT-R2.4b no dashed frame and no bottom box
+        if: success() || failure()
+        run: npm run test:redesign -- --test-name-pattern='^AT-R2.4b ' test/redesign/r2.test.ts
+      - name: AT-R2.4c no progress in a preview and equal markup
+        if: success() || failure()
+        run: npm run test:redesign -- --test-name-pattern='^AT-R2.4c ' test/redesign/r2.test.ts
+      - name: UX-107 subject band
+        if: success() || failure()
+        run: npm run test:redesign -- --test-name-pattern='^UX-107 subject band' test/redesign/r2-ux.test.ts
+      - name: UX-108 chapter cards rows icons and tags
+        if: success() || failure()
+        run: npm run test:redesign -- --test-name-pattern='^UX-108 chapter cards rows icons and tags' test/redesign/r2-ux.test.ts
+      - name: UX-109 locked chapter cards short reasons
+        if: success() || failure()
+        run: npm run test:redesign -- --test-name-pattern='^UX-109 locked chapter cards short reasons' test/redesign/r2-ux.test.ts
+      - name: UX-110 material cards per kind
+        if: success() || failure()
+        run: npm run test:redesign -- --test-name-pattern='^UX-110 material cards per kind' test/redesign/r2-ux.test.ts
+      - name: UX-111 lesson page order and strongest next
+        if: success() || failure()
+        run: npm run test:redesign -- --test-name-pattern='^UX-111 lesson page order and strongest next' test/redesign/r2-ux.test.ts
+      - name: UX-112 locked lesson page
+        if: success() || failure()
+        run: npm run test:redesign -- --test-name-pattern='^UX-112 locked lesson page' test/redesign/r2-ux.test.ts
+      - name: UX-113 preview banner light frame
+        if: success() || failure()
+        run: npm run test:redesign -- --test-name-pattern='^UX-113 preview banner light frame' test/redesign/r2-ux.test.ts
+      - name: UX-114 subject outline column
+        if: success() || failure()
+        run: npm run test:redesign -- --test-name-pattern='UX-114 subject outline column' test/redesign/r2-ux.test.ts
+      - name: Upload evidence (redesign R2 screenshots)
+        if: always() && hashFiles('evidence/**') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidence-redesign-r2
+          path: evidence/
   # AT-14a: rollback holds. The code live before release 2 (main at f3b1fa7,
   # the H-1 version 528786a4, the rollback target) is checked out beside this
   # commit and given this commit's migrations, so the old code runs on a

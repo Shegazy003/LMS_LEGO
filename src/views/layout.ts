@@ -26,7 +26,7 @@ const FONT_FACES = Object.entries(FONT_RANGES).flatMap(([subset, range]) => [400
 // --brand-strong, --brand-tint on <html>), and no hard-coded blue.
 const CSS = `
 ${FONT_FACES}
-:root{${schoolVars(PALETTE[0].hex)};--page:${PAGE};--surface:${SURFACE};--ink:${INK};--muted:${MUTED};--line:${LINE};--barh:68px;color-scheme:light}
+:root{${schoolVars(PALETTE[0].hex)};--page:${PAGE};--surface:${SURFACE};--ink:${INK};--muted:${MUTED};--line:${LINE};--lock-surface:${TAGS.locked.bg};--barh:68px;color-scheme:light}
 *{box-sizing:border-box}
 body{margin:0;font-family:"IBM Plex Sans Arabic","Segoe UI",Tahoma,system-ui,sans-serif;background:var(--page);color:var(--ink);line-height:1.6}
 a{color:var(--brand-strong)}
@@ -413,6 +413,64 @@ ${Object.entries(TAGS).map(([k, v]) => `.tag.${k}{color:${v.fg};background:${v.b
 .look-refusal{margin:0 0 6px}
 @media (min-width:600px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (min-width:960px){.cards{grid-template-columns:repeat(3,minmax(0,1fr))}.cards>li.subj{grid-template-columns:6px minmax(0,1fr)}.subj .side{grid-column:2;grid-auto-flow:column;justify-content:start;align-items:center;padding-top:0;max-width:none}.subj .ann{grid-column:2}}
+/* redesign R2 (UX-107 to UX-114) */
+main.pg-s,main.pg-l{max-width:1120px}
+.sband{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:6px 12px;margin:0 0 16px;padding:16px;border-radius:16px;background:var(--subj);color:var(--on-subj)}
+.sband .sicon,.mtile{display:grid;place-items:center;width:48px;height:48px;border-radius:12px;background:var(--surface);color:var(--subj-strong)}
+.sband .sicon .ico{width:28px;height:28px}
+.sband p{margin:0;font-size:.875rem;overflow-wrap:anywhere}
+.sband .kick{font-weight:600}
+.sband h1{margin:0;font-size:1.5rem;line-height:1.3;overflow-wrap:anywhere}
+.sband>p,.sband>.pbar,.sband>a{grid-column:1/-1}
+.sband>p{margin-top:4px;font-size:1rem;font-weight:600}
+.pbar{display:block;height:8px;border-radius:99px;background:var(--line);overflow:hidden}
+.pbar>span{display:block;height:100%;background:var(--subj-strong)}
+.sband .pbar{background:color-mix(in srgb,var(--on-subj) 22%,transparent)}
+.sband .pbar>span{background:var(--on-subj)}
+.sband>a{display:flex;align-items:center;justify-content:center;gap:8px;min-width:0;min-height:48px;margin-top:4px;padding:8px 16px;border-radius:12px;background:var(--surface);color:var(--subj-strong);font-weight:700;text-decoration:none;overflow-wrap:anywhere}
+.sband>a:focus-visible{outline-color:var(--on-subj)}
+.ocol{display:none}
+details.fold>summary{flex-wrap:wrap}
+summary>.pbar{flex:1 0 100%;height:6px}
+.lock-ico{display:grid;place-items:center;width:32px;height:32px;border-radius:10px;background:var(--surface)}
+details.locked{background:var(--lock-surface)}
+.lock-tag{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:999px;font-size:.875rem;font-weight:600;line-height:1.5;white-space:nowrap;color:${TAGS.locked.fg};background:${TAGS.locked.bg}}
+.lock-tag .ico{width:14px;height:14px;stroke-width:2.2}
+.locked .lock-tag{background:var(--surface)}
+.head .tag,.head>.tick{margin-inline-start:6px}
+li.row{display:flex;align-items:center;gap:10px;border-top:1px solid var(--line)}
+li.row:first-of-type{border-top:0}
+.rt{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;padding:4px 0}
+.rt>a,.rt>.lock-item{flex:1 1 10rem;min-width:0;overflow-wrap:anywhere}
+.ring0,.tick{flex:none;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%}
+.ring0{border:2px solid #A7B0BF}
+.tick{background:${TAGS.done.fg};color:#fff}
+.tick .ico{width:14px;height:14px;stroke-width:3}
+.kinds{display:inline-flex;gap:4px;color:var(--muted)}
+.kinds .ico,.go-word .ico{width:16px;height:16px}
+.crumbs{align-items:center;font-size:.875rem;color:var(--muted)}
+.crumbs a{display:inline-flex;align-items:center;min-height:44px;color:var(--subj-strong);font-weight:600}
+.items.mats{display:grid;gap:10px}
+.mats>li{margin:0;padding:0;overflow:hidden}
+.items a.mat-link,.mhead{display:grid;grid-template-columns:48px minmax(0,1fr) auto;align-items:center;gap:12px;min-height:64px;margin:0;padding:10px 12px;color:var(--ink);text-decoration:none}
+.mtile{background:var(--subj-tint)}
+.mtile .ico{width:24px;height:24px}
+.play .mtile{background:var(--subj-strong);color:#fff}
+.mt{display:flex;flex-direction:column;min-width:0}
+.items .mt .title{margin:0}
+.mt .kind{font-size:.875rem;color:var(--muted)}
+.go-word{display:inline-flex;align-items:center;gap:4px;color:var(--subj-strong);font-weight:600;font-size:.875rem}
+.mats img.preview,.mats .note,.mat>p{margin:0 12px 12px}
+.mats .note{padding:6px 12px;border-inline-start:4px solid var(--subj-strong);white-space:pre-wrap}
+a.go.next,a.go.btn-strong{min-height:56px;background:var(--subj-strong);border-color:var(--subj-strong);color:#fff}
+a.go.prev,a.go.btn-quiet{background:var(--surface);color:var(--subj-strong);border:2px solid var(--subj-strong)}
+.way-on .pager{flex-direction:column}
+.locked-page{display:flex;flex-direction:column;align-items:flex-start;gap:12px;margin:12px 0;padding:20px 16px;background:var(--surface);border:1px solid var(--line);border-radius:16px}
+.locked-page>*{margin:0}
+.locked-page .disc{background:var(--lock-surface);color:var(--ink)}
+.lp-go{align-self:stretch}
+@media (min-width:700px) and (max-width:959px){.way-on .pager{flex-direction:row}.way-on.mid{flex-direction:row-reverse}.mid .pager{display:contents}.mid>.go,.mid>.next-locked{flex:1 1 0;min-width:0}}
+@media (min-width:960px){.s-cols{display:grid;grid-template-columns:260px minmax(0,1fr);gap:24px;align-items:start}.ocol{display:block;position:sticky;top:16px;padding:8px;background:var(--surface);border:1px solid var(--line);border-radius:16px}.ocol ol{margin:0;padding:0;list-style:none}.ocol a{display:flex;align-items:center;gap:8px;min-height:44px;padding:4px 8px;color:var(--ink);text-decoration:none}.ocol .ico{color:var(--subj-strong)}.dot{flex:none;width:8px;height:8px;margin:0 7px;border-radius:50%;background:var(--subj-strong)}.l-cols{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;align-items:start}.l-side{position:sticky;top:16px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:0s!important;transition-delay:0s!important;scroll-behavior:auto!important}}
 `;
 
@@ -427,10 +485,9 @@ export interface LayoutOptions {
   wide?: boolean;
   /** The language switch of a page outside any space (wave 1, L2, section 8.3): this page's own address. */
   switchFrom?: string;
-  /** LMS wave 3a: a learner page drawn as a preview. The banner comes first, the
-   * bottom line last; the product name and Sign out keep their text and place
-   * and do nothing (contract sections 6.3 and 8.3). */
-  preview?: { banner: Html; end: Html };
+  /** LMS wave 3a: a learner page drawn as a preview; the product name and Sign out keep their text and place and do nothing
+   * (contract sections 6.3 and 8.3). LMS redesign R2 (UX-113): the banner is the first element of main; no bottom line. */
+  preview?: { banner: Html };
   /** LMS redesign wave R1a (S2): the space's school colour; its derived pairs are set on <html>, and the product bar takes it. */
   school?: string;
   /** LMS redesign wave R1a (S8, S9): the navigation is a bottom bar below 960 px, so the page keeps room for it (UX-126). */
@@ -471,10 +528,10 @@ ${htmlTag}
 <style>${raw(CSS)}</style>
 </head>
 <body${bar ? html` class="has-bar"` : ''}>
-${preview ? preview.banner : ''}<div class="bar">${brand}${signOut}${switchFrom ? languageSwitch(t, lang, switchFrom) : ''}</div>
+<div class="bar">${brand}${signOut}${switchFrom ? languageSwitch(t, lang, switchFrom) : ''}</div>
 ${header ?? ''}
-<main${classes ? html` class="${classes}"` : ''}>${body}</main>
-${preview ? preview.end : ''}</body>
+<main${classes ? html` class="${classes}"` : ''}>${preview ? preview.banner : ''}${body}</main>
+</body>
 </html>`;
 }
 

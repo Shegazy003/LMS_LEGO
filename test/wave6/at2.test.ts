@@ -10,7 +10,7 @@ import {
   AT, D, HADEER, KARIM5, OMAR, RANA5, SALMA, YARA6, as, clockAt, closeWave6, dPlus, home, lessonPath, press, subjectPath, wave6World, withW5a, withW6b, words,
   type W6a, type W6b, type Wave1World,
 } from './world.ts';
-import { dueLinesOf, expectedItems, idsIn, listed, rowLine, sameItems, shape, todoOf, todoPath, type TodoView } from './todo.ts';
+import { doneOnOutline, dueLinesOf, expectedItems, outlineTagWords, idsIn, listed, rowLine, sameItems, shape, todoOf, todoPath, type TodoView } from './todo.ts';
 import * as w8 from '../wave8/world.ts';
 import { chapterLocks, previewTodo, shownChapters } from '../../src/learning.ts';
 import { TODO_MAX_PER_GROUP, todoGroups, todoWindow } from '../../src/due.ts';
@@ -384,16 +384,19 @@ describe('W6 AT-2.7 outline: each dated lesson or chapter shows dueOn, for every
       const tt = W(lang);
       const doc = await (await (await as(w, SALMA, lang)).get(subjectPath(s, s.math, 'all'))).text();
       const lines = dueLinesOf(doc);
+      const done = doneOnOutline(doc);
       assert.deepEqual([...lines.keys()].sort(), dated.map(([id]) => id).sort(), `${lang}: a due line on every dated item (also D+8, the past L1 and C3) and on nothing else`);
-      for (const [id, date] of dated) assert.equal(lines.get(id), tt('dueOn', { date: showDate(date, lang, D) }), // R1a (UX-16a row): S4 days
-        `${lang} ${id}: dueOn with its date`);
-      for (const word of ['todoOverdue', 'todoToday', 'todoNext7'] as const) assert.ok(!doc.includes(tt(word, { n: '1', days: '7' }).replace(/ ?\(1\)$/, '')), `${lang}: no late or group word (${word}) in the outline`);
+      for (const [id, date] of dated) assert.equal(lines.get(id), outlineTagWords(tt, lang, date, D, done.has(id)), // R2 (rule register UX-63 row): the S6 tag, S4 days
+        `${lang} ${id}: the S6 tag with its date`);
+      // R2 (rule register UX-62/UX-63 row): the S6 tags say late / today / due by design; outside them, no group word.
+      const untagged = doc.replace(/<span class="tag (?:late|today|due)"><svg[\s\S]*?<\/svg><span>[\s\S]*?<\/span><\/span>/g, '');
+      for (const word of ['todoOverdue', 'todoToday', 'todoNext7'] as const) assert.ok(!untagged.includes(tt(word, { n: '1', days: '7' }).replace(/ ?\(1\)$/, '')), `${lang}: no late or group word (${word}) in the outline`);
       assert.doesNotMatch(doc, /id="todo"/, `${lang}: no to-do block on the subject page`);
       // Locked chapter K2 of W6-b: its date shows as any other.
       const nile = await (await (await as(w, YARA6, lang)).get(`/s/${b.id}/learn/${b.subject}?open=all`)).text();
       assert.match(nile, new RegExp(`id="chapter-${b.K2}"[^>]*data-locked`), `${lang}: K2 is locked for Yara`);
-      assert.equal(dueLinesOf(nile).get(b.K2), tt('dueOn', { date: showDate(D, lang, D) }), `${lang}: the locked K2 shows its date`);
-      assert.equal(dueLinesOf(nile).get(b.N3), tt('dueOn', { date: showDate(D, lang, D) }), `${lang}: N3 inside the locked chapter shows its date`);
+      assert.equal(dueLinesOf(nile).get(b.K2), outlineTagWords(tt, lang, D, D), `${lang}: the locked K2 shows its date`);
+      assert.equal(dueLinesOf(nile).get(b.N3), outlineTagWords(tt, lang, D, D), `${lang}: N3 inside the locked chapter shows its date`);
     }
   });
 
@@ -404,7 +407,8 @@ describe('W6 AT-2.7 outline: each dated lesson or chapter shows dueOn, for every
     await w.p.sql(`UPDATE lesson SET due_on = NULL WHERE space_id = '${s.id}'`);
     await w.p.sql(`UPDATE chapter SET due_on = NULL WHERE space_id = '${s.id}'`);
     const without = await (await salma.get(subjectPath(s, s.math, 'all'))).text();
-    const stripped = withDates.replace(/<span class="due-line">[\s\S]*?<\/bdi><\/span>/g, '').replace(/<li class="(is-done )?due-dated">/g, (_m, done) => (done ? '<li class="is-done">' : '<li>'));
+    // R2: the S6 tags (rule register UX-63 row) and the rows' due-dated class come out.
+    const stripped = withDates.replace(/<span class="tag (?:late|today|due)"><svg[\s\S]*?<\/svg><span>[\s\S]*?<\/span><\/span>/g, '').replace(/<li class="row( is-done)? due-dated">/g, (_m, done) => (done ? '<li class="row is-done">' : '<li class="row">'));
     assert.equal(stripped, without, 'the same page once the due lines are taken out');
   });
 });

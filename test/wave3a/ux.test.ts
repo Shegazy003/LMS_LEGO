@@ -156,11 +156,14 @@ async function bannerFacts(page: Page): Promise<BannerFacts | null> {
     const header = document.querySelector('.space-header');
     const end = document.getElementById('preview-end');
     const elements = [...document.body.children].filter((e) => !['SCRIPT', 'STYLE'].includes(e.tagName));
+    // LMS redesign R2 (contract section 5, UX-18 row; UX-113): the banner is the first element of `main` (it was the body's first,
+    // outside every landmark), on a light surface with no frame, and there is no bottom box.
+    const main = document.querySelector('main');
     return {
-      first: document.body.firstElementChild === b,
-      outside: b.parentElement === document.body && !b.closest('main, nav, header, footer, aside'),
-      lines: [...b.querySelectorAll('[data-line]')].map((e) => ({
-        id: e.querySelector('#preview-back') ? 'back' : e.id || 'sentence',
+      first: Boolean(main) && main!.firstElementChild === b,
+      outside: b.parentElement === main && !b.closest('nav, header, footer, aside'),
+      lines: [...b.querySelectorAll('[data-line], a#preview-back')].map((e) => ({
+        id: e.id === 'preview-back' || e.querySelector('#preview-back') ? 'back' : e.id || 'sentence',
         text: (e as HTMLElement).innerText.replace(/\s+/g, ' ').trim(),
         height: e.getBoundingClientRect().height,
       })),
@@ -188,30 +191,27 @@ describe('UX-18 preview banner, top and bottom', { concurrency: false }, () => {
         await visit(page, path);
         const b = await bannerFacts(page);
         assert.ok(b, `${lang} ${name}: the banner`);
-        assert.ok(b.first, `${lang} ${name}: the banner is the first thing on the page, before the space's band`);
-        assert.ok(b.outside, `${lang} ${name}: outside the learner page's own landmarks`);
+        assert.ok(b.first, `${lang} ${name}: the banner is the first element of main (R2, UX-113)`);
+        assert.ok(b.outside, `${lang} ${name}: directly in main, outside the page's other landmarks`);
         const unpublished = name.includes('unpublished');
         const owner = who === OWNER;
-        assert.deepEqual(b.lines.map((l) => l.id), ['preview-tag', 'sentence', 'preview-scope', ...(unpublished ? ['preview-unpublished'] : []), 'preview-reason', 'back'], `${lang} ${name}: the lines in order`);
-        assert.equal(b.lines[0].text, word(lang, 'previewTag'), `${lang} ${name}: the text tag`);
-        assert.equal(b.lines[1].text, word(lang, 'previewBanner', { learner: word(lang, 'learner') }), `${lang} ${name}: the banner sentence`);
+        // R2: one visible line «معاينة: صفحة {learner}» and the end-preview button; the tag, scope, unpublished and reason lines stay
+        // in the banner as visually hidden text (the reason is the inert controls' description, UX-19).
+        assert.deepEqual(b.lines.map((l) => l.id), ['preview-line', 'preview-tag', 'preview-scope', ...(unpublished ? ['preview-unpublished'] : []), 'preview-reason', 'back'], `${lang} ${name}: the lines in order`);
+        assert.equal(b.lines[0].text, word(lang, 'previewFrameLine', { learner: word(lang, 'learner') }), `${lang} ${name}: the banner line`);
         if (who === HADEER) assert.ok(b.lines[2].text.endsWith(word(lang, 'previewNoNotice')), `${lang} ${name}: "Space notices are not shown here."`);
         if (owner) assert.equal(b.lines[2].text, word(lang, 'previewScopeOwner'), `${lang} ${name}: the owner line`);
         if (unpublished) assert.equal(b.lines[3].text, word(lang, 'previewUnpublished', { learner: word(lang, 'learner'), subject: word(lang, 'subject') }), `${lang} ${name}: the unpublished line`);
-        assert.equal(b.lines.at(-2)!.text, word(lang, 'previewInert'), `${lang} ${name}: the reason sentence`);
         assert.equal(b.lines.at(-1)!.text, word(lang, 'previewBack'), `${lang} ${name}: Back`);
-        for (const l of b.lines) assert.ok(l.height > 0, `${lang} ${name}: line ${l.id} is shown, not folded away`);
+        for (const l of [b.lines[0], b.lines.at(-1)!]) assert.ok(l.height > 0, `${lang} ${name}: line ${l.id} is shown`);
         assert.equal(b.lang, lang, `${lang} ${name}: lang on the banner`);
         assert.equal(b.dir, lang === 'ar' ? 'rtl' : 'ltr', `${lang} ${name}: dir on the banner`);
         assert.ok(b.theme, `${lang} ${name}: the space's band is on the page`);
         assert.notEqual(b.background, b.theme, `${lang} ${name}: the banner's background is not the theme colour`);
-        assert.match(b.frame, /^[2-9](\.\d+)?px (dashed|dotted|solid|double)$/, `${lang} ${name}: a visible frame (${b.frame})`);
+        assert.ok(!/(dashed|dotted)$/.test(b.frame), `${lang} ${name}: no dashed frame (${b.frame})`);
         heights.push(`${lang} ${name}: ${Math.round(b.height)} px`);
-        assert.ok(b.height <= 320, `${lang} ${name}: banner height ${b.height} px is at most 320 px at 390 px`);
-        assert.ok(b.end, `${lang} ${name}: the bottom line`);
-        assert.ok(b.end.last, `${lang} ${name}: the bottom line comes after the page's content`);
-        assert.equal(b.end.text, word(lang, 'previewEnd'), `${lang} ${name}: "End of the preview page."`);
-        assert.ok(b.end.back, `${lang} ${name}: Back again in the bottom line`);
+        assert.ok(b.height <= 64, `${lang} ${name}: banner height ${b.height} px is at most 64 px at 390 px (UX-113)`);
+        assert.equal(b.end, null, `${lang} ${name}: no bottom box (UX-113)`);
       }
       // Errors under a preview address are today's error pages, with no banner.
       const hadeer = await open(HADEER, lang);
@@ -328,17 +328,18 @@ describe('UX-20 way back from every entry point', { concurrency: false }, () => 
         await page.reload();
         const all = await stops(page);
         assert.equal(all[0]?.id, 'preview-back', `${name}: the first Tab stop is Back (found ${all[0]?.tag}#${all[0]?.id})`);
-        assert.equal(all.at(-1)?.id, 'preview-back-end', `${name}: the last Tab stop is the bottom Back (found ${all.at(-1)?.tag}#${all.at(-1)?.id})`);
+        // LMS redesign R2 (contract section 5, UX-18 row; UX-113): no bottom box, so Back is the only way-back stop.
+        assert.equal(all.filter((f) => f.id.startsWith('preview-back')).length, 1, `${name}: one Back, no bottom Back`);
         await page.reload();
         await tab(page);
         await Promise.all([page.waitForEvent('load'), page.keyboard.press('Enter')]);
         assert.equal(pathOf(page), origin, `${name}: Enter on the top Back leads to the page of origin`);
-        // The bottom Back from a page inside the preview.
+        // Back from a page inside the preview, by the keyboard.
         await Promise.all([page.waitForEvent('load'), page.locator(`a#${id}`).click()]);
         await onePageOn(page);
-        await page.locator('#preview-back-end').focus();
+        await page.locator('#preview-back').focus();
         await Promise.all([page.waitForEvent('load'), page.keyboard.press('Enter')]);
-        assert.equal(pathOf(page), origin, `${name}: the bottom Back leads to the page of origin`);
+        assert.equal(pathOf(page), origin, `${name}: Back from inside the preview leads to the page of origin`);
       }
     });
   }
@@ -369,12 +370,15 @@ describe('UX-21 keyboard and names in preview', { concurrency: false }, () => {
           return {
             tag: b.tagName.toLowerCase(), name: label?.textContent?.trim() ?? '',
             beforeNav: Boolean(nav && (b.compareDocumentPosition(nav) & Node.DOCUMENT_POSITION_FOLLOWING)),
+            firstInMain: document.querySelector('main')?.firstElementChild === b,
             title: document.title,
           };
         });
         assert.equal(region.tag, 'section', `${name}: the banner is a <section>`);
         assert.equal(region.name, word(lang, 'previewTag'), `${name}: named "${word(lang, 'previewTag')}" through aria-labelledby`);
-        assert.ok(region.beforeNav, `${name}: placed before the top navigation landmark`);
+        // LMS redesign R2 (contract section 5, UX-18 row; AT-R2.4a): the banner is the first element of `main`, so it follows the top
+        // navigation in the DOM; Back stays the first Tab stop (checked below).
+        assert.ok(!region.beforeNav && region.firstInMain, `${name}: the first element of main, after the top navigation landmark`);
         assert.ok(region.title.startsWith(`${word(lang, 'previewTitlePrefix')} · `), `${name}: the title starts with the prefix (${region.title})`);
         const got = await stops(page);
         for (const f of got) {
@@ -389,7 +393,8 @@ describe('UX-21 keyboard and names in preview', { concurrency: false }, () => {
         // LMS redesign R1a (S9, UX-96): My subjects and To do are not previewable, so they are not in the preview's Tab order.
         const want = (await stops(t.page)).filter((f) => f.id !== 'nav-subjects' && f.id !== 'nav-todo');
         await t.ctx.close();
-        assert.deepEqual(got.slice(1, -1).map(orderKey), want.map(orderKey),`${name}: after the top Back, exactly the learner page's Tab order`);
+        // LMS redesign R2 (UX-113): no bottom Back to leave out at the end.
+        assert.deepEqual(got.slice(1).map(orderKey), want.map(orderKey),`${name}: after the top Back, exactly the learner page's Tab order`);
       }
     });
   }
@@ -522,7 +527,8 @@ describe('UX-25 sizes and contrast in preview and entry pages', { concurrency: f
     let texts = 0;
     for (const lang of LANGS) {
       const pages: [Who, string, string, string[], string[]][] = [
-        ...previewPages().map(([who, name, path]) => [who, name, path, ['#preview-back', '#preview-back-end'], ['#preview-banner [data-line]', '#preview-end p']] as [Who, string, string, string[], string[]]),
+        // LMS redesign R2 (UX-18 row, UX-113): no bottom box; the banner's shown line (the other lines are visually hidden text).
+        ...previewPages().map(([who, name, path]) => [who, name, path, ['#preview-back'], ['#preview-line']] as [Who, string, string, string[], string[]]),
         ...entryPages().filter(([, name]) => !name.includes('editor')).map(([who, name, path]) => [who, name, path, ['#view-as'], ['#view-as']] as [Who, string, string, string[], string[]]),
       ];
       for (const [who, name, path, controlSel, textSel] of pages) {

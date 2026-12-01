@@ -118,12 +118,14 @@ describe('W2 AT-1.3 with three lessons done the outline ticks exactly those and 
 
     await salmaThreeMarks(w, salma);
     const outline = await page(salma, subjectPath(w.school, w.school.math));
-    const ticked = [...outline.matchAll(/<li class="is-done"><span class="tick" data-done="lesson"><span aria-hidden="true">✓<\/span><span class="sr-only">([^<]*)<\/span><\/span><a data-lesson="([^"]+)"/g)];
+    // LMS redesign R2 (UX-108): the row's tick is the check icon (aria-hidden) and the title sits in the row's text column.
+    const ticked = [...outline.matchAll(/<li class="row is-done[^"]*"><span class="tick" data-done="lesson"><svg [^>]*aria-hidden="true">[\s\S]*?<\/svg><span class="sr-only">([^<]*)<\/span><\/span><span class="rt"><a data-lesson="([^"]+)"/g)];
     assert.deepEqual(ticked.map((m) => m[2]).sort(), MATH_ORDER.slice(0, 3).map((t) => w.school.lessons[t]).sort(), 'a tick on exactly the three done lessons');
     for (const m of ticked) assert.equal(m[1], 'Done', 'each with the hidden text "Done"');
     assert.equal((outline.match(/data-done="lesson"/g) ?? []).length, 3, 'no other lesson tick');
     assert.equal(byId(outline, 'done-progress'), 'Done: 3 of 5 lessons', 'the progress line');
-    assert.match(outline, /<h1 id="subject-title"[^>]*>[^<]*<\/h1>\s*(?:<style>[^<]*<\/style>)?<p id="done-progress"/, 'right under the title');
+    // LMS redesign R2 (UX-107): the band's title block (title, then the teacher line) and right after it the progress text.
+    assert.match(outline, /<h1 id="subject-title"[^>]*>[^<]*<\/h1>(?:<p class="teacher by">[\s\S]*?<\/p>)?<\/div><p id="done-progress"/, 'right under the title block');
 
     // The home changes in W2-2 (the contract's AT-1.3): its continue area and the Mathematics card, and nothing else.
     const w22 = (path: string, html: string) => {

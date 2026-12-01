@@ -27,6 +27,12 @@
 //   is Latin left-to-right, R1a's isolates the S4 words in the page's direction, UX-16a).
 // - LMS redesign R1b (PIL-332, S7, UX-101): the subject editor's Look card (`<section id="look">`, new in R1b, after
 //   the first card) is taken out; its content is tested by test/redesign/r1b.test.ts and r1b-ux.test.ts. Main has none.
+// - LMS redesign R2 (PIL-334, contract section 8, P3/P4/P6/P13): the learner's subject page, lesson page and locked
+//   lesson page (and their previews) are rebuilt, so each becomes one token, as R1a's learner home: main's is a page
+//   whose main holds `h1#subject-title` or `h1#lesson-title` and no `/publish/` address (the teacher's editor pages
+//   carry those ids and always link or post to /publish/, so they stay compared); R2's main is class "pg-s" or "pg-l". Their content is tested by test/redesign/r2.test.ts and r2-ux.test.ts; the crawl still
+//   follows main's raw links. The preview banner (main: before the bar, R2: first in main) and main's bottom box
+//   (`#preview-end`, removed by UX-113) are taken out on every preview page; test/redesign/r2*.test.ts test them.
 // Everything else on every page stays byte-compared.
 
 import { showDate } from '../../src/format.ts';
@@ -51,9 +57,21 @@ function isLearnerHome(body: string): boolean {
   return /<section id="continue"/.test(m[2]) || /\bclass="[^"]*\bhome\b/.test(m[1]) || /<ul id="my-list"/.test(m[2]);
 }
 
-/** `today`: the products' UTC day (YYYY-MM-DD) when their clock is pinned; the real one otherwise. */
-export function r1aNormal(body: string, today = new Date().toISOString().slice(0, 10)): string {
+/** Whether the page is a learner's subject, lesson or locked lesson page (or its preview), on main or on R2. */
+function isR2ReadingPage(body: string): boolean {
+  const m = MAIN.exec(body);
+  if (!m) return false;
+  if (/\bclass="[^"]*\bpg-[sl]\b/.test(m[1])) return true;
+  return /<h1 id="(?:subject|lesson)-title"/.test(m[2]) && !m[2].includes('/publish/');
+}
+
+/** `today`: the products' UTC day (YYYY-MM-DD) when their clock is pinned; the real one otherwise. `keepReading`: leave an R2
+ * reading page whole (for a check of one block inside it that R2 keeps, such as wave 5's announcement block). */
+export function r1aNormal(body: string, today = new Date().toISOString().slice(0, 10), keepReading = false): string {
   if (!body.startsWith('<!doctype html>')) return body;
+  // R2 (PIL-334): the preview frame's parts, on both sides (neither holds a nested <section> or <div>).
+  body = body.replace(/<section id="preview-banner"[\s\S]*?<\/section>/, '').replace(/<div id="preview-end"[\s\S]*?<\/div>/, '');
+  if (!keepReading && isR2ReadingPage(body)) body = body.replace(MAIN, '<main>[R2 reading page]</main>');
   let out = body
     .replace(HTML_TAG, '<html lang="$1" dir="$2">')
     .replace(VIEWPORT, '[viewport]')
