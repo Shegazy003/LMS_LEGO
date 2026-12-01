@@ -398,6 +398,8 @@ const R2_CHANGED_TESTS: Record<string, string> = {
   'test/wave8/ux-learn.test.ts': 'R2 D7/AT-R2.3 and UX-112 (P6): lockDateShort in place of openedOn; the locked page\'s button reads backToSubject (section 8); the reason lines sit in one .lock-reasons wrapper',
   'test/wave8/at5.test.ts': 'R2 S13 (no new statement): AT-5.2 also allows the rows read by R2\'s two subqueries (the band\'s teacher name, the outline\'s material kinds), measured as the reads with and without them, nothing else',
   'test/wave8/n1.ts': 'Test fault found in R2 (not an R2 change): the capture\'s done press took the real time, so the home\'s continue (newest mark) changed for every build on 30 Nov 2026; the mark clock is pinned to the fixtures\' day (stored fixtures unchanged)',
+  'test/at5/at5.test.ts': 'R2 section 8 (P4, UX-111): AT-5.9 reads the breadcrumb as subject › chapter; the kit\'s words unchanged',
+  'test/wave7/base.test.ts': 'R2 section 8 and rule register UX-62/UX-63 row: AT-5.1b compares the announcement and to-do blocks on the pages kept whole and the outline\'s due days (grey due line on W6-main, S6 tag on R2); AT-5.3\'s gate accepts the band\'s look keys and teacher name on the same subject-row read (S13, no new statement)',
   'test/redesign/base.ts': 'R2 section 8: the R1a normaliser reads the R2 reading pages (subject, lesson) as one token each and drops the old preview bottom box on both sides',
 };
 /** W7-1's additions to the workflow: the job wave-7 (W7 11.6) and the rollback job's AT-6.3 step (W7 11.6); W8-1a's job wave-8; R1a's job redesign-r1a; R1b's job redesign-r1b; R2's job redesign-r2. */

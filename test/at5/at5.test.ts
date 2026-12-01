@@ -490,7 +490,8 @@ describe('AT-5 the kit changes every word, and no code changes', { concurrency: 
     assert.deepEqual(seen.items, lessonBefore.items, 'the same five materials');
     assert.deepEqual(seen.files, lessonBefore.files);
     const trail = (await s.locator('#trail').innerText()).replace(/\s+/g, ' ').trim();
-    assert.equal(trail, 'Course: Mathematics · Module: Fractions · Session', 'the lesson page in English with the kit\'s words');
+    // LMS redesign R2 (PIL-334, section 8 P4, UX-111): the breadcrumb reads subject › chapter; the kit's words are unchanged.
+    assert.equal(trail, 'Course: Mathematics › Module: Fractions · Session', 'the lesson page in English with the kit\'s words');
     await shot(s, '18-english-learner-lesson-ltr');
 
     const omar = await phone(browser);
