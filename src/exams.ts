@@ -444,6 +444,10 @@ export interface OwnResult {
   mark: number | null;
   /** When the latest correction was made (milliseconds); null when never corrected. */
   corrected_at: number | null;
+  /** LMS redesign R3 (UX-117): the subject's id and its chosen look keys (null: automatic), for the icon tile of My results. */
+  subject_id?: string;
+  look_colour?: string | null;
+  look_icon?: string | null;
 }
 
 /** My results: this learner's own published results in this space, newest
@@ -455,7 +459,8 @@ export interface OwnResult {
 export function ownResults(db: Db, spaceId: string, learnerId: string): Promise<OwnResult[]> {
   return read(db.all<OwnResult>(
     `SELECT r.id, e.title AS exam_title, s.title AS subject_title, e.exam_date, e.max_mark, r.status, r.mark,
-            (SELECT MAX(h.changed_at) FROM exam_result_history h WHERE h.result_id = r.id AND h.previous_status IS NOT NULL) AS corrected_at
+            (SELECT MAX(h.changed_at) FROM exam_result_history h WHERE h.result_id = r.id AND h.previous_status IS NOT NULL) AS corrected_at,
+            s.id AS subject_id, s.look_colour, s.look_icon
        FROM exam_result r JOIN exam e ON e.id = r.exam_id AND e.space_id = r.space_id
        JOIN subject s ON s.id = e.subject_id AND s.space_id = e.space_id
       WHERE r.space_id = ? AND r.learner_user_id = ? AND r.published_at IS NOT NULL

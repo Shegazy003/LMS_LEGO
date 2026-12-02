@@ -33,6 +33,11 @@
 //   carry those ids and always link or post to /publish/, so they stay compared); R2's main is class "pg-s" or "pg-l". Their content is tested by test/redesign/r2.test.ts and r2-ux.test.ts; the crawl still
 //   follows main's raw links. The preview banner (main: before the bar, R2: first in main) and main's bottom box
 //   (`#preview-end`, removed by UX-113) are taken out on every preview page; test/redesign/r2*.test.ts test them.
+// - LMS redesign R3 (PIL-351, contract section 9, P7/P9/P10): My account (main holding `form#change-password`), My
+//   results (main holding `h1#results-title`) and the quiz take and result pages (main holding `h1#quiz-take-title`
+//   or `h1#quiz-result-title`) are rebuilt, so each becomes one token, as R2's reading pages; their content is tested
+//   by test/redesign/r3.test.ts and r3-ux.test.ts. A learner's bar links to My account as `/account?s=<space>` (P10);
+//   that address reads `/account` on both sides (the other items are still compared).
 // Everything else on every page stays byte-compared.
 
 import { showDate } from '../../src/format.ts';
@@ -65,6 +70,13 @@ function isR2ReadingPage(body: string): boolean {
   return /<h1 id="(?:subject|lesson)-title"/.test(m[2]) && !m[2].includes('/publish/');
 }
 
+/** Whether the page is My account, My results or a quiz take or result page, on main or on R3. */
+function isR3Page(body: string): boolean {
+  const m = MAIN.exec(body);
+  if (!m) return false;
+  return /<form id="change-password"|<h1 id="(?:results-title|quiz-take-title|quiz-result-title)"/.test(m[2]);
+}
+
 /** `today`: the products' UTC day (YYYY-MM-DD) when their clock is pinned; the real one otherwise. `keepReading`: leave an R2
  * reading page whole (for a check of one block inside it that R2 keeps, such as wave 5's announcement block). */
 export function r1aNormal(body: string, today = new Date().toISOString().slice(0, 10), keepReading = false): string {
@@ -72,6 +84,9 @@ export function r1aNormal(body: string, today = new Date().toISOString().slice(0
   // R2 (PIL-334): the preview frame's parts, on both sides (neither holds a nested <section> or <div>).
   body = body.replace(/<section id="preview-banner"[\s\S]*?<\/section>/, '').replace(/<div id="preview-end"[\s\S]*?<\/div>/, '');
   if (!keepReading && isR2ReadingPage(body)) body = body.replace(MAIN, '<main>[R2 reading page]</main>');
+  // R3 (PIL-351): the rebuilt account, results and quiz pages; the bar's account address with its space.
+  if (isR3Page(body)) body = body.replace(MAIN, '<main>[R3 page]</main>');
+  body = body.replace(/<a id="nav-account" href="\/account\?s=[^"]*"/g, '<a id="nav-account" href="/account"');
   let out = body
     .replace(HTML_TAG, '<html lang="$1" dir="$2">')
     .replace(VIEWPORT, '[viewport]')

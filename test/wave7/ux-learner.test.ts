@@ -519,10 +519,18 @@ describe('UX-79 keyboard on the learner pages (W7-a)', { concurrency: false }, (
     await page.keyboard.press('Space');
     await page.keyboard.press('ArrowDown');
     assert.equal(await page.evaluate(() => (document.activeElement as HTMLInputElement).value), 'qa-one-b', 'an arrow key moves within the group (and checks)');
-    await page.keyboard.press('Tab');
-    await page.keyboard.press('Space');
-    await page.keyboard.press('Tab');
-    await page.keyboard.press('Space');
+    // LMS redesign R3 (UX-116, R3-A): on a phone one question card shows at a time, so after each group but the last Tab
+    // reaches the card's next link; Enter on it moves focus to the next card's heading, and Tab goes on into its group.
+    const nextCard = async (n: number) => {
+      await page.keyboard.press('Tab');
+      assert.equal(await page.evaluate(() => document.activeElement?.classList.contains('qnext') ?? false), true, `Tab reaches the next link after group ${n - 1}`);
+      await page.keyboard.press('Enter');
+      await page.waitForFunction((id) => document.activeElement?.id === id, `qh-${n}`);
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Space');
+    };
+    await nextCard(2);
+    await nextCard(3);
     await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(() => document.activeElement?.tagName), 'BUTTON', 'Tab reaches the button after the last group');
     await Promise.all([page.waitForEvent('load'), page.keyboard.press('Enter')]);

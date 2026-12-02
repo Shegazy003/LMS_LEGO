@@ -436,6 +436,37 @@ export function lessonSequence(chapters: OutlineChapter[]): SequenceStep[] {
   return chapters.flatMap((ch) => ch.lessons.map((l) => ({ id: l.id, title: l.title, chapterId: ch.id, chapterTitle: ch.title })));
 }
 
+/** LMS redesign wave R3 (product-contract v2 on PIL-322, section 9; UX-118): what the "well done" card says. */
+export interface WellDone {
+  chapterTitle: string;
+  /** The progress of the subject for this learner: shown lessons done, of all shown lessons. */
+  done: number;
+  total: number;
+  /** The next chapter (the first later one with shown lessons) when it is open for this learner; null: back to the subject. */
+  next: { title: string; lessonId: string } | null;
+}
+
+/** Whether every shown lesson of a chapter is in these marks (the viewer's own). */
+export function chapterFinished(parts: OutlineChapter[], marks: Set<string>, chapterId: string): boolean {
+  const ch = parts.find((c) => c.id === chapterId);
+  return Boolean(ch && ch.lessons.length > 0 && ch.lessons.every((l) => marks.has(l.id)));
+}
+
+/** The "well done" card for the chapter of a lesson, computed from the own marks of the viewer and the locks they give now;
+ * null when the chapter is not finished for them. Nothing is stored. */
+export function wellDoneOf(parts: OutlineChapter[], marks: Set<string>, locks: ChapterLocks | null, chapterId: string): WellDone | null {
+  if (!chapterFinished(parts, marks, chapterId)) return null;
+  const at = parts.findIndex((c) => c.id === chapterId);
+  const following = parts.slice(at + 1).find((c) => c.lessons.length > 0);
+  const steps = lessonSequence(parts);
+  return {
+    chapterTitle: parts[at].title,
+    done: steps.filter((s) => marks.has(s.id)).length,
+    total: steps.length,
+    next: following && !locks?.locked.has(following.id) ? { title: following.title, lessonId: following.lessons[0].id } : null,
+  };
+}
+
 // ------------------------------------------------------ chapters in order ----
 // LMS wave 4 (product-contract v2 on PIL-238, section 5). One rule, worked out
 // at every page load from the current outline and the learner's current marks;

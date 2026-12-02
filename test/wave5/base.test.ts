@@ -181,7 +181,7 @@ function firstDifference(a: string, b: string): string {
 
 interface Reads { base: number; cand: number; maxParams: number }
 /** `cards`: the candidate's page holds subject cards (LMS redesign R1a: their latest announcements are read only then). */
-interface Result { what: string; who: string; path: string; status: number; teacher: boolean; card: boolean; cards: boolean; annLine: boolean; problem: string | null; reads: Reads }
+interface Result { what: string; who: string; path: string; status: number; teacher: boolean; card: boolean; cards: boolean; annLine: boolean; doneMark: boolean; problem: string | null; reads: Reads }
 
 async function bodyOf(res: Response): Promise<string> {
   const type = res.headers.get('content-type') ?? '';
@@ -215,7 +215,9 @@ async function same(p: Pair, who: Who, method: 'GET' | 'POST', path: string, out
   const what = `${who.who} ${method} ${path}`;
   const problems: string[] = [];
   if (rc.status !== rb.status) problems.push(`status ${rb.status} on main, ${rc.status} on the candidate`);
-  const loc = (r: Response, url: string) => (r.headers.get('location') ?? '').split(url).join('[product]');
+  // LMS redesign R3 (contract on PIL-322, section 9 and the UX-27 row): a done press that finishes its chapter lands on
+  // the "well done" card's heading (#well-done) instead of #done-state; the rest of the address is still compared.
+  const loc = (r: Response, url: string) => (r.headers.get('location') ?? '').split(url).join('[product]').replace(/(\/read\/[^?#]+\?marked=done[^#]*)#well-done$/, '$1#done-state');
   if (loc(rc, p.cand.url) !== loc(rb, p.base.url)) problems.push('another Location');
   for (const h of ['content-type', 'cache-control']) if (rc.headers.get(h) !== rb.headers.get(h)) problems.push(`another ${h}`);
   let bb = normalised(bodyB, p.base.url);
@@ -247,7 +249,7 @@ async function same(p: Pair, who: Who, method: 'GET' | 'POST', path: string, out
   const teacher = isTeacherPage(path);
   if (card && !teacher) problems.push('an announcement block on a page that is not a teacher page');
   if (cut !== bb) problems.push(`another body ${firstDifference(bb, cut)}`);
-  out.push({ what, who: who.who, path, status: rc.status, teacher, card, cards: /<ul id="my-list"/.test(bodyC), annLine: /<p class="ann" data-ann=/.test(bodyC), problem: problems.length ? problems.join('; ') : null, reads: { base: sb0.reads, cand: sc0.reads, maxParams: sc0.maxParams } });
+  out.push({ what, who: who.who, path, status: rc.status, teacher, card, cards: /<ul id="my-list"/.test(bodyC), annLine: /<p class="ann" data-ann=/.test(bodyC), doneMark: method === 'POST' && /\/read\/[^/?#]+\/done$/.test(path) && /\?marked=done\b/.test(rc.headers.get('location') ?? ''), problem: problems.length ? problems.join('; ') : null, reads: { base: sb0.reads, cand: sc0.reads, maxParams: sc0.maxParams } });
   // The crawl follows main's own links (R1a: the learner home is one token in the compared body).
   return { res: rb, body: bb, links: linksOf(bodyB) };
 }
@@ -328,6 +330,9 @@ const report = (rs: Result[]) => rs.filter((r) => r.problem).slice(0, 5).map((r)
 
 /** Contract AT-3.5: one more read on a page that shows an announcement block or the card, main's count on every other. */
 function extraReads(r: Result, spaces: string[]): number {
+  // LMS redesign R3 (contract on PIL-322, section 9, AMBER R3-C): a saved done press of a subject not in order reads
+  // the outline and the learner's own marks to decide whether it lands on the "well done" card: two more, on that press only.
+  if (r.doneMark) return r.reads.cand === r.reads.base + 2 ? 2 : 0;
   if (r.status !== 200 || !r.what.includes(' GET ')) return 0;
   const path = r.path.split('?')[0];
   const space = spaces.find((s) => path === `/s/${s}` || path.startsWith(`/s/${s}/`));

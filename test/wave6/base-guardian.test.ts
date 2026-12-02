@@ -207,7 +207,7 @@ function firstDifference(a: string, b: string): string {
 
 interface Result {
   what: string; who: string; path: string; status: number; problem: string | null; block: boolean;
-  reads: { base: number; cand: number }; todo: number; cache: string; body: string; candBody: string; links: string[]; emptyHome: boolean; strip: boolean;
+  reads: { base: number; cand: number }; todo: number; cache: string; body: string; candBody: string; links: string[]; emptyHome: boolean; strip: boolean; doneMark: boolean;
 }
 
 async function bodyOf(res: Response): Promise<string> {
@@ -238,7 +238,9 @@ async function same(p: Pair, who: Who, method: 'GET' | 'POST', path: string, out
   const sc = stopCand();
   const problems: string[] = [];
   if (rc.status !== rb.status) problems.push(`status ${rb.status} on W6-1b-main, ${rc.status} on the candidate`);
-  const loc = (r: Response, url: string) => (r.headers.get('location') ?? '').split(url).join('[product]');
+  // LMS redesign R3 (contract on PIL-322, section 9 and the UX-27 row): a done press that finishes its chapter lands on
+  // the "well done" card's heading (#well-done) instead of #done-state; the rest of the address is still compared.
+  const loc = (r: Response, url: string) => (r.headers.get('location') ?? '').split(url).join('[product]').replace(/(\/read\/[^?#]+\?marked=done[^#]*)#well-done$/, '$1#done-state');
   if (loc(rc, p.cand.url) !== loc(rb, p.base.url)) problems.push('another Location');
   for (const h of ['content-type', 'cache-control']) if (rc.headers.get(h) !== rb.headers.get(h)) problems.push(`another ${h}`);
   const bb = normalised(bodyB, p.base.url);
@@ -281,6 +283,7 @@ async function same(p: Pair, who: Who, method: 'GET' | 'POST', path: string, out
     // LMS redesign R1a: a learner home with no subject card (no latest-announcement read), and a home with its due strip.
     emptyHome: /<main class="[^"]*\bhome\b/.test(bodyC) && !/<ul id="my-list"/.test(bodyC),
     strip: Boolean(stripOf(bodyC)?.ids.length),
+    doneMark: method === 'POST' && /\/read\/[^/?#]+\/done$/.test(path) && /\?marked=done\b/.test(rc.headers.get('location') ?? ''),
   };
   out.push(r);
   return r;
@@ -357,7 +360,10 @@ function readsProblems(rs: Result[], activityOn: boolean): string {
     // LMS redesign R1a (PIL-325, UX-55 row): wave 5's home block read is now the cards' latest-announcement read, which a
     // learner home with no subject card (nothing assigned) does not make: one fewer there.
     const noCards = r.status === 200 && r.what.includes(' GET ') && /^\/s\/[^/?#]+$/.test(r.path) && r.emptyHome ? 1 : 0;
-    return r.reads.cand !== r.reads.base + (linked ? 1 : 0) + quiz + scores - noCards || (LINKED.test(r.path) && r.todo !== (linked ? 1 : 0));
+    // LMS redesign R3 (contract on PIL-322, section 9, AMBER R3-C): a saved done press of a subject not in order reads
+    // the outline and the learner's own marks to decide whether it lands on the "well done" card: two more, on that press only.
+    const wellDoneCheck = r.doneMark && r.reads.cand === r.reads.base + 2 ? 2 : 0;
+    return r.reads.cand !== r.reads.base + (linked ? 1 : 0) + quiz + scores - noCards + wellDoneCheck || (LINKED.test(r.path) && r.todo !== (linked ? 1 : 0));
   });
   return off.slice(0, 5).map((r) => `${r.what}: W6-1b-main ${r.reads.base}, candidate ${r.reads.cand}, to-do statements ${r.todo}`).join('\n');
 }

@@ -387,13 +387,24 @@ describe('W8 AT-5.2 (W8-1b) every 3.4 request makes at most a41f7d8\'s D1 statem
         const r2Reads = reads(cand).map((l) => l.filter((s) => R2_SUBQUERIES.some(([re]) => re.test(s.sql))));
         const rowsWith = await rowsReadOnLocalD1(fresh, r2Reads);
         const rowsWithout = await rowsReadOnLocalD1(fresh, r2Reads.map((l) => l.map((s) => ({ ...s, sql: R2_SUBQUERIES.reduce((q, [re, to]) => q.replace(re, to), s.sql) }))));
+        // LMS redesign R3 (product-contract on PIL-322, section 9 and the UX-27 row, AMBER R3-C): with Open in order off, a done
+        // press reads the outline and the learner's own marks after its write, to decide whether it lands on the "well done"
+        // card: exactly those two statements and their rows are allowed on top, on that press only.
+        const isDonePress = (label: string) => / POST [^ ]*\/read\/[^/ ]+\/done\b/.test(label);
+        const r3Reads = cand.map((r) => {
+          if (inOrder || !isDonePress(r.label)) return [];
+          const lastWrite = r.stmts.map((s) => !READ.test(s.sql)).lastIndexOf(true);
+          return r.stmts.slice(lastWrite + 1).filter((s) => READ.test(s.sql));
+        });
+        const rowsR3 = await rowsReadOnLocalD1(fresh, r3Reads);
         rmSync(fresh, { force: true });
         const lines: string[] = [];
         for (let i = 0; i < cand.length; i++) {
           const r2 = rowsWith[i] - rowsWithout[i];
-          lines.push(`${cand[i].label}: ${cand[i].stmts.length}/${base[i].stmts.length} statements, ${rowsCand[i]}/${rowsBase[i]} rows read (${rowsAnn[i]} by the latest-announcement read, ${r2} by R2's teacher and material-kinds subqueries)`);
-          assert.ok(cand[i].stmts.length <= base[i].stmts.length, `${cand[i].label}: ${cand[i].stmts.length} statements, a41f7d8 ${base[i].stmts.length}`);
-          assert.ok(rowsCand[i] <= rowsBase[i] + rowsAnn[i] + r2, `${cand[i].label}: ${rowsCand[i]} rows read, a41f7d8 ${rowsBase[i]} (+${rowsAnn[i]} latest-announcement and +${r2} R2 subquery rows allowed)`);
+          const r3 = r3Reads[i].length === 2 ? 2 : 0;
+          lines.push(`${cand[i].label}: ${cand[i].stmts.length}/${base[i].stmts.length} statements, ${rowsCand[i]}/${rowsBase[i]} rows read (${rowsAnn[i]} by the latest-announcement read, ${r2} by R2's teacher and material-kinds subqueries${r3 ? `, ${rowsR3[i]} by R3's two reads after the press` : ''})`);
+          assert.ok(cand[i].stmts.length <= base[i].stmts.length + r3, `${cand[i].label}: ${cand[i].stmts.length} statements, a41f7d8 ${base[i].stmts.length}${r3 ? ' (+2 R3 reads allowed)' : ''}`);
+          assert.ok(rowsCand[i] <= rowsBase[i] + rowsAnn[i] + r2 + (r3 ? rowsR3[i] : 0), `${cand[i].label}: ${rowsCand[i]} rows read, a41f7d8 ${rowsBase[i]} (+${rowsAnn[i]} latest-announcement, +${r2} R2 subquery${r3 ? ` and +${rowsR3[i]} R3` : ''} rows allowed)`);
           for (const s of cand[i].stmts) assert.ok(s.params.length <= 100, `${cand[i].label}: at most 100 bound parameters (${s.params.length})`);
         }
         t.diagnostic(`AT-5.2 candidate/a41f7d8 per request:\n${lines.join('\n')}`);

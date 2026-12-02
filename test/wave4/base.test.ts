@@ -196,7 +196,9 @@ async function same(p: Pair, who: { who: string; base: Client; cand: Client }, m
   await p.cand.worker.settle();
   const what = `${who.who} ${method} ${path}`;
   assert.equal(rc.status, rb.status, `${what}: same status`);
-  const loc = (r: Response, url: string) => (r.headers.get('location') ?? '').split(url).join('[product]');
+  // LMS redesign R3 (contract on PIL-322, section 9 and the UX-27 row): a done press that finishes its chapter lands on
+  // the "well done" card's heading (#well-done) instead of #done-state; the rest of the address is still compared.
+  const loc = (r: Response, url: string) => (r.headers.get('location') ?? '').split(url).join('[product]').replace(/(\/read\/[^?#]+\?marked=done[^#]*)#well-done$/, '$1#done-state');
   assert.equal(loc(rc, p.cand.url), loc(rb, p.base.url), `${what}: same Location`);
   for (const h of ['content-type', 'cache-control']) assert.equal(rc.headers.get(h), rb.headers.get(h), `${what}: same ${h}`);
   const rawBase = await bodyOf(rb);

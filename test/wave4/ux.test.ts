@@ -429,7 +429,9 @@ describe('UX-47 lesson end and status lines around a lock', { concurrency: false
       // A mark that opened Decimals.
       const opened = await pressButton();
       assert.equal(opened.text, `${t('markedDone')} ${t('markedOpened', { title: 'Decimals' })}`, `${lang}: wave 2's sentence, then "… is open now."`);
-      assert.deepEqual([opened.role, opened.inBlock, opened.extraInStatus, opened.focus], ['status', true, true, 'done-state'], `${lang}: one role="status" element inside #done-state, which has focus`);
+      // LMS redesign R3 (product-contract on PIL-322, section 9 and the UX-27 row): this press finishes Fractions, so the
+      // "well done" card's heading takes focus; #done-state, with the same status element, follows the card.
+      assert.deepEqual([opened.role, opened.inBlock, opened.extraInStatus, opened.focus], ['status', true, true, 'well-done'], `${lang}: one role="status" element inside #done-state; the press finished the chapter, so the "well done" heading has focus`);
       assert.ok(opened.bdi.includes('Decimals'), `${lang}: the title in a bdi`);
       assert.ok(await page.$('a.go.next .line2'), `${lang}: Next is today's link with the chapter on its second line`);
       assert.equal(await page.$('#next-locked'), null);

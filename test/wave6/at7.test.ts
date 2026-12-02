@@ -402,8 +402,29 @@ const R2_CHANGED_TESTS: Record<string, string> = {
   'test/wave7/base.test.ts': 'R2 section 8 and rule register UX-62/UX-63 row: AT-5.1b compares the announcement and to-do blocks on the pages kept whole and the outline\'s due days (grey due line on W6-main, S6 tag on R2); AT-5.3\'s gate accepts the band\'s look keys and teacher name on the same subject-row read (S13, no new statement)',
   'test/redesign/base.ts': 'R2 section 8: the R1a normaliser reads the R2 reading pages (subject, lesson) as one token each and drops the old preview bottom box on both sides',
 };
-/** W7-1's additions to the workflow: the job wave-7 (W7 11.6) and the rollback job's AT-6.3 step (W7 11.6); W8-1a's job wave-8; R1a's job redesign-r1a; R1b's job redesign-r1b; R2's job redesign-r2. */
-const W7_JOBS = ['wave-7', 'wave-8', 'redesign-r1a', 'redesign-r1b', 'redesign-r2'];
+/** LMS redesign R3 (PIL-351, contract c63f0eed sections 5 and 9): old test files whose steps change, each with its rule-register row. */
+const R3_CHANGED_TESTS: Record<string, string> = {
+  'test/at4/at4.test.ts': 'R3 section 9 (P10, UX-119): from the bar a learner opens /account?s=<space>; the page also holds the language pair (set-language) and a sign-out button (account-signout)',
+  'test/wave2/at3.test.ts': 'R3 section 9 ("well done" trigger): two more readers of doneLessonIds, both with the signed-in learner only (the lesson page after a press, the press itself)',
+  'test/wave2/at4.test.ts': 'R3 rule register UX-27 row: a press that finishes the chapter lands on the "well done" card heading (#well-done), #done-state after it; other presses as before; AT-4.3 the preview done block also ends with the markHint line (ux-plan section 2)',
+  'test/wave3a/at5.test.ts': 'R3 S12: the job list gains redesign-r3',
+  'test/wave6/at7.test.ts': 'R3 S12: the job redesign-r3; this map',
+  'test/wave7/base.test.ts': 'R3 rule register UX-27 row: a done press that finishes its chapter redirects to #well-done; the comparison reads it as #done-state (the rest of the Location compared); AT-5.3 allows that saved done press (subject not in order) two more reads, the outline and the learner\'s own marks (AMBER R3-C)',
+  'test/wave4/base.test.ts': 'R3 rule register UX-27 row: a done press that finishes its chapter redirects to #well-done; the comparison reads it as #done-state (the rest of the Location compared)',
+  'test/wave5/base.test.ts': 'R3 rule register UX-27 row: a done press that finishes its chapter redirects to #well-done; the comparison reads it as #done-state (the rest of the Location compared); a saved done press of a subject not in order may read two more, the outline and the learner\'s own marks (AMBER R3-C)',
+  'test/wave6/base.test.ts': 'R3 rule register UX-27 row: a done press that finishes its chapter redirects to #well-done; the comparison reads it as #done-state (the rest of the Location compared); AT-3.4b allows that saved done press (subject not in order) two more reads, the outline and the learner\'s own marks (AMBER R3-C)',
+  'test/wave6/base-guardian.test.ts': 'R3 rule register UX-27 row: a done press that finishes its chapter redirects to #well-done; the comparison reads it as #done-state (the rest of the Location compared); AT-6.4 on the crawl allows that saved done press (subject not in order) two more reads, the outline and the learner\'s own marks (AMBER R3-C)',
+  'test/wave4/at1.test.ts': 'R3 section 9 (AMBER R3-C): AT-1.4 (d) allows the done press two more reads with the setting off, the outline and the learner\'s own marks (S13 budgets pages, not the press)',
+  'test/wave4/at4.test.ts': 'R3 section 9 (AMBER R3-C): AT-4.6 with the setting off, the done press reads two more (the outline and the learner\'s own marks); with the setting on, unchanged',
+  'test/wave4/ux.test.ts': 'R3 rule register UX-27 row: the UX-47 press that finishes Fractions focuses the "well done" heading; #done-state and its status element as before',
+  'test/wave8/n1.ts': 'R3 rule register UX-27 row: N1 reads a done press\'s Location #well-done as #done-state (the rest of the address compared)',
+  'test/wave8/at5.test.ts': 'R3 section 9 (AMBER R3-C): AT-5.2 with Open in order off allows the done press its two reads after the write (the outline and the learner\'s own marks) and their rows',
+  'test/wave1/ux.ts': 'R3 section 9 (UX-116, AMBER R3-A): the overflow check skips the quiz card track (wider than its box on purpose, one card at a time on a phone); each card is still checked',
+  'test/wave7/ux-learner.test.ts': 'R3 section 9 (UX-116, AMBER R3-A): UX-79 J3 by keyboard on a phone goes card by card (Tab to the next link, Enter, Tab into the next group); the rest as before',
+  'test/redesign/base.ts': 'R3 section 9: the shared normaliser reads My account, My results and the quiz take and result pages as one token each, and the bar\'s /account?s=<space> as /account',
+};
+/** W7-1's additions to the workflow: the job wave-7 (W7 11.6) and the rollback job's AT-6.3 step (W7 11.6); W8-1a's job wave-8; R1a's job redesign-r1a; R1b's job redesign-r1b; R2's job redesign-r2; R3's job redesign-r3. */
+const W7_JOBS = ['wave-7', 'wave-8', 'redesign-r1a', 'redesign-r1b', 'redesign-r2', 'redesign-r3'];
 const W7_ROLLBACK_STEP = /^W7 AT-6\.3 /;
 
 describe('W6 AT-7.5 keep working: every existing CI step and the rollback job are W6-1b-main\'s; only the named test files changed', { concurrency: false }, () => {
@@ -435,7 +456,7 @@ describe('W6 AT-7.5 keep working: every existing CI step and the rollback job ar
     assert.deepEqual(removed, [], 'no test file removed');
     // W6-1c's named files all changed; any other changed file is one W7-1 names (section 11).
     assert.deepEqual(Object.keys(CHANGED_TESTS).filter((p) => !changed.includes(p)), [], 'every file W6-1c names is changed');
-    assert.deepEqual(changed.filter((p) => !CHANGED_TESTS[p] && !W7_CHANGED_TESTS[p] && !W8_CHANGED_TESTS[p] && !R1A_CHANGED_TESTS[p] && !R2_CHANGED_TESTS[p]), [], 'only the named test files changed (W6-1c\'s, W7\'s, W8\'s, R1a\'s and R2\'s)');
-    t.diagnostic(`AT-7.5: ${steps} W6-1b-main steps unchanged in ${base.size} jobs (rollback included); ${added.length} steps added to wave-6; changed test files:\n${changed.map((p) => `${p}: ${[CHANGED_TESTS[p], W7_CHANGED_TESTS[p], W8_CHANGED_TESTS[p], R1A_CHANGED_TESTS[p], R2_CHANGED_TESTS[p]].filter(Boolean).join('; ')}`).join('\n')}`);
+    assert.deepEqual(changed.filter((p) => !CHANGED_TESTS[p] && !W7_CHANGED_TESTS[p] && !W8_CHANGED_TESTS[p] && !R1A_CHANGED_TESTS[p] && !R2_CHANGED_TESTS[p] && !R3_CHANGED_TESTS[p]), [], 'only the named test files changed (W6-1c\'s, W7\'s, W8\'s, R1a\'s, R2\'s and R3\'s)');
+    t.diagnostic(`AT-7.5: ${steps} W6-1b-main steps unchanged in ${base.size} jobs (rollback included); ${added.length} steps added to wave-6; changed test files:\n${changed.map((p) => `${p}: ${[CHANGED_TESTS[p], W7_CHANGED_TESTS[p], W8_CHANGED_TESTS[p], R1A_CHANGED_TESTS[p], R2_CHANGED_TESTS[p], R3_CHANGED_TESTS[p]].filter(Boolean).join('; ')}`).join('\n')}`);
   });
 });

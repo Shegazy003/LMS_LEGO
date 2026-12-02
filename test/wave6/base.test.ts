@@ -166,7 +166,7 @@ function firstDifference(a: string, b: string): string {
 }
 
 /** `cards`: the candidate's page holds subject cards (LMS redesign R1a: their latest announcements are read only then). */
-interface Result { what: string; who: string; path: string; status: number; teacher: boolean; card: boolean; ann: boolean; cards: boolean; problem: string | null; reads: { base: number; cand: number } }
+interface Result { what: string; who: string; path: string; status: number; teacher: boolean; card: boolean; ann: boolean; cards: boolean; doneMark: boolean; problem: string | null; reads: { base: number; cand: number } }
 
 async function bodyOf(res: Response): Promise<string> {
   const type = res.headers.get('content-type') ?? '';
@@ -200,7 +200,9 @@ async function same(p: Pair, who: Who, method: 'GET' | 'POST', path: string, out
   const what = `${who.who} ${method} ${path}`;
   const problems: string[] = [];
   if (rc.status !== rb.status) problems.push(`status ${rb.status} on W5-main, ${rc.status} on the candidate`);
-  const loc = (r: Response, url: string) => (r.headers.get('location') ?? '').split(url).join('[product]');
+  // LMS redesign R3 (contract on PIL-322, section 9 and the UX-27 row): a done press that finishes its chapter lands on
+  // the "well done" card's heading (#well-done) instead of #done-state; the rest of the address is still compared.
+  const loc = (r: Response, url: string) => (r.headers.get('location') ?? '').split(url).join('[product]').replace(/(\/read\/[^?#]+\?marked=done[^#]*)#well-done$/, '$1#done-state');
   if (loc(rc, p.cand.url) !== loc(rb, p.base.url)) problems.push('another Location');
   for (const h of ['content-type', 'cache-control']) if (rc.headers.get(h) !== rb.headers.get(h)) problems.push(`another ${h}`);
   let bb = normalised(bodyB, p.base.url);
@@ -239,7 +241,7 @@ async function same(p: Pair, who: Who, method: 'GET' | 'POST', path: string, out
   const annB = annBlock(keep(bodyB, p.base.url));
   const annC = annBlock(keep(bodyC, p.cand.url));
   if (annB !== annC) problems.push('another announcement block');
-  out.push({ what, who: who.who, path, status: rc.status, teacher, card, ann: Boolean(annB), cards: /<ul id="my-list"/.test(bodyC), problem: problems.length ? problems.join('; ') : null, reads: { base: sb0, cand: sc0 } });
+  out.push({ what, who: who.who, path, status: rc.status, teacher, card, ann: Boolean(annB), cards: /<ul id="my-list"/.test(bodyC), doneMark: method === 'POST' && /\/read\/[^/?#]+\/done$/.test(path) && /\?marked=done\b/.test(rc.headers.get('location') ?? ''), problem: problems.length ? problems.join('; ') : null, reads: { base: sb0, cand: sc0 } });
   // The crawl follows main's own links (R1a: the learner home is one token in the compared body).
   return { res: rb, body: bb, links: linksOf(bodyB) };
 }
@@ -430,7 +432,10 @@ describe('W6 AT-4.1 base comparison: with no due dates every page is W5-main f01
     // LMS redesign R1a (PIL-325, UX-55 row): W5-main's home block read is now the cards' latest-announcement read, which a
     // learner home with no subject card (nothing assigned) does not make: one fewer there.
     const noCards = (r: Result) => (r.status === 200 && r.what.includes(' GET ') && LEARNERS.has(r.who) && HOME.test(r.path) && !r.cards ? 1 : 0);
-    const off = results.filter((r) => r.reads.cand !== r.reads.base + (plusOne(r) ? 1 : 0) + quizRead(r) - noCards(r));
+    // LMS redesign R3 (contract on PIL-322, section 9, AMBER R3-C): a saved done press of a subject not in order reads
+    // the outline and the learner's own marks to decide whether it lands on the "well done" card: two more, on that press only.
+    const wellDoneCheck = (r: Result) => (r.doneMark && r.reads.cand === r.reads.base + 2 ? 2 : 0);
+    const off = results.filter((r) => r.reads.cand !== r.reads.base + (plusOne(r) ? 1 : 0) + quizRead(r) - noCards(r) + wellDoneCheck(r));
     const homes = results.filter(plusOne);
     t.diagnostic(`AT-3.4b small world: ${results.length} requests counted; ${homes.length} learner and preview homes at W5-main's count plus one (e.g. Salma ${JSON.stringify(homes.find((r) => r.who === 'Salma')?.reads)}), every other page W5-main's count`);
     assert.ok(homes.some((r) => r.who === 'Salma') && homes.some((r) => r.who === 'Amal') && homes.some((r) => r.who === 'Hadeer'), 'the learner home and both previews were counted');

@@ -457,7 +457,10 @@ describe('W2 AT-3.7 no route returns done marks but the learner\'s own pages; th
     const app = readFileSync(join(root, 'src', 'app.ts'), 'utf8');
     assert.deepEqual([...app.matchAll(/\bisDone\(/g)].length, 1, 'one reader: the lesson page');
     // LMS wave 4 (product-contract v2 on PIL-238, Code facts and section 5.2): the lock gate learnerLocks (lesson, mark and file) is the second reader.
-    assert.deepEqual([...app.matchAll(/\bdoneLessonIds\(/g)].length, 2, 'two readers: the outline, and the lock gate of a subject in order');
+    // LMS redesign R3 (contract on PIL-322, section 9, "well done" trigger): the lesson page after a done press and the done
+    // press itself read the viewer's own marks (signedInLearner) to decide whether the chapter is finished; nothing is stored or shown to anyone else.
+    assert.deepEqual([...app.matchAll(/\bdoneLessonIds\(/g)].length, 4, 'four readers: the outline, the lock gate of a subject in order, and R3\'s "well done" check on the lesson page and on the done press');
+    assert.equal([...app.matchAll(/\bdoneLessonIds\(db, signedInLearner\(c\)\)/g)].length, 4, 'every reader passes only the signed-in learner');
     assert.equal([...app.matchAll(/\bdoneLessonIds\(/g)].filter((m) => /async function learnerLocks[\s\S]*$/.test(app.slice(Math.max(0, m.index! - 400), m.index!))).length, 1, 'the second is inside learnerLocks');
     assert.deepEqual([...app.matchAll(/\bmarkOrder\(/g)].length, 1, 'one reader: the learner home (W2-2)');
     const readme = readFileSync(join(root, 'README.md'), 'utf8');
