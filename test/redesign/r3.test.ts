@@ -105,6 +105,8 @@ describe('AT-R3.1 "well done", private', () => {
   });
 
   it('AT-R3.1b the last lesson of a chapter whose next chapter is locked: «العودة إلى «العلوم»» instead', async () => {
+    // العلوم opens in order: finish «الخلية» first, so this test also runs alone (its own CI step).
+    for (const l of cell.lessons.slice(1)) await press(SALMA, l, 'done');
     await press(SALMA, matter.lessons[0], 'done');
     const last = await press(SALMA, matter.lessons[1], 'done');
     assert.equal(last, `${lessonPage(matter.lessons[1])}?marked=done#well-done`);
