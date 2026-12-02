@@ -209,6 +209,45 @@ describe('UX-117 results cards neutral score', { concurrency: false }, () => {
     await visit(desk, `/s/${ID.space}/results`);
     await shot(desk, 'UX-117-desktop');
   });
+
+  it('UX-117 AT-R3.3 the cards stay readable at phone, tablet and desktop: no word broken, the name on at most two lines, its column at least 8 em', async () => {
+    for (const [vp, name] of [[PHONE, 'phone'], [TABLET, 'tablet'], [DESKTOP, 'desktop']] as const) {
+      const page = await as(SALMA, vp);
+      await visit(page, `/s/${ID.space}/results`);
+      const got = await page.$$eval('#results li.result', (ls) => ls.map((l) => {
+        // A word is broken when its own box spans more than one line.
+        const broken: string[] = [];
+        for (const el of l.querySelectorAll('.rmain .title, .rmain .rsub')) {
+          const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+          for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+            const text = n.textContent ?? '';
+            for (const m of text.matchAll(/\S+/g)) {
+              const range = document.createRange();
+              range.setStart(n, m.index!);
+              range.setEnd(n, m.index! + m[0].length);
+              const tops = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)));
+              if (tops.size > 1) broken.push(m[0]);
+            }
+          }
+        }
+        const title = l.querySelector('.rmain .title') as HTMLElement;
+        const lh = parseFloat(getComputedStyle(title).lineHeight) || parseFloat(getComputedStyle(title).fontSize) * 1.5;
+        return {
+          broken,
+          lines: Math.round(title.getBoundingClientRect().height / lh),
+          em: (l.querySelector('.rmain') as HTMLElement).getBoundingClientRect().width / parseFloat(getComputedStyle(title).fontSize),
+        };
+      }));
+      assert.equal(got.length, 3, `${name}: three cards`);
+      for (const c of got) {
+        assert.deepEqual(c.broken, [], `${name}: no word broken across lines`);
+        assert.ok(c.lines <= 2, `${name}: the name on ${c.lines} lines`);
+        assert.ok(c.em >= 8, `${name}: the text column ${c.em.toFixed(1)} em wide`);
+      }
+      assert.ok((await sideways(page)) <= 0, `${name}: no sideways scroll (${lastWhat})`);
+      await shot(page, `UX-117-${name}`);
+    }
+  });
 });
 
 describe('UX-118 well done card shown only when a chapter is finished', { concurrency: false }, () => {
@@ -250,6 +289,7 @@ describe('UX-118 well done card shown only when a chapter is finished', { concur
     assert.ok(contrast(hex(go.fg), hex(go.bg)) >= 4.5, `the button ${hex(go.fg)} on ${hex(go.bg)}`);
     const desk = await as(SALMA, DESKTOP);
     await visit(desk, `${lessonPage(MATH.chapters[0].lessons[1])}?marked=done#well-done`);
+    await desk.waitForTimeout(500);
     await shot(desk, 'UX-118-desktop');
   });
 });

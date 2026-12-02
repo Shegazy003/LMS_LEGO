@@ -320,18 +320,17 @@ export function resultCard(t: Label, space: SpaceView, r: OwnResult, mode: 'link
 </li>`;
 }
 
-/** My results' card style (LMS redesign R3), drawn with that page only: every score the same ink colour and weight. */
+/** My results' card style (LMS redesign R3), drawn with that page only: every score the same ink colour and weight.
+ * One card per row at every width, so the name column keeps its room and no word breaks (UX-117, Verifier HOLD on 5f3d2f6). */
 const RCARDS_CSS = `.rcards{display:grid;gap:10px}
 .rcards>li{margin:0;padding:0}
 .rcard{display:grid;grid-template-columns:48px minmax(0,1fr) auto;align-items:center;gap:12px;min-height:64px;padding:12px;color:var(--ink);text-decoration:none}
 .rcard .sicon{width:48px;height:48px}
 .rmain{display:flex;flex-direction:column;min-width:0;gap:2px}
-.rmain .title{font-weight:600;overflow-wrap:anywhere}
+.rmain .title{font-weight:600;overflow-wrap:break-word}
 .rsub{font-size:.875rem;color:var(--muted)}
 .rcards .score{font-size:1.5rem;font-weight:700;color:var(--ink);white-space:nowrap;direction:ltr;unicode-bidi:isolate}
-.rcards .corrected{display:block;padding:0 12px 10px;font-size:.875rem;color:var(--muted)}
-@media (min-width:600px){.rcards{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (min-width:960px){.rcards{grid-template-columns:repeat(3,minmax(0,1fr))}}`;
+.rcards .corrected{display:block;padding:0 12px 10px;font-size:.875rem;color:var(--muted)}`;
 
 /** One card of My results (LMS redesign R3, P9, UX-117): the subject's icon tile on its colour, the result's name, subject ·
  * date, and the score as a large figure «17 / 20» in the ink colour, the same colour and weight for every value (UX-74, UX-83:
