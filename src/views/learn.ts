@@ -11,7 +11,7 @@
 import { html, raw } from 'hono/html';
 import { TODO_AHEAD_DAYS, TODO_MAX_PER_GROUP, type TodoGroup, type TodoItem } from '../due.ts';
 import type { Label, Lang, LabelKey } from '../labels.ts';
-import { lessonSequence, type CardProgress, type ChapterLocks, type ContinueArea, type LearnerCard, type LessonRow, type LockReason, type MaterialKind, type MaterialRow, type OutlineChapter, type SequenceStep, type WaitingFor } from '../learning.ts';
+import { lessonSequence, type CardProgress, type ChapterLocks, type ContinueArea, type LearnerCard, type LessonRow, type LockReason, type MaterialKind, type MaterialRow, type OutlineChapter, type SequenceStep, type WaitingFor, type WellDone } from '../learning.ts';
 import { externalUrl } from '../links.ts';
 import type { NoticeForm } from '../notice.ts';
 import { cutText } from '../announcements.ts';
@@ -648,14 +648,28 @@ const DONE_CSS = `.done-block{display:flex;flex-direction:column;gap:12px;margin
 @media (min-width:700px){.done-block button{flex:0 1 auto;min-width:240px}}
 .done-now{display:flex;align-items:center;gap:8px;font-weight:700;color:#0f5132}
 .done-now .tick{flex:0 0 auto;color:#1a7f37;font-weight:700}
-.done-tag{display:inline-flex;align-items:center;gap:6px;margin-top:8px!important;padding:2px 12px;border:1px solid #2f7d4a;border-radius:999px;background:#e8f5ec;color:#0f5132;font-weight:600;font-size:.9rem}`;
+.done-tag{display:inline-flex;align-items:center;gap:6px;margin-top:8px!important;padding:2px 12px;border:1px solid #2f7d4a;border-radius:999px;background:#e8f5ec;color:#0f5132;font-weight:600;font-size:.9rem}
+.mark-hint{font-size:.875rem;color:var(--muted)}`;
 const doneStyle = html`<style>${raw(DONE_CSS)}</style>`;
+
+/** The "well done" card's style (LMS redesign R3), drawn with the card only. Its pop (at most 450 ms, S14) is none under
+ * reduced motion. */
+const WD_CSS = `.wd{display:grid;justify-items:center;gap:10px;margin:8px 0 16px;padding:20px 16px;text-align:center;background:var(--surface);border:2px solid var(--subj-strong);border-radius:16px;animation:wdpop .42s ease-out}
+.wd>*{margin:0}
+.wd .disc{background:var(--subj-tint);color:var(--subj-strong)}
+.wd h2{font-size:1.25rem}
+.wd h2:focus{outline:3px solid var(--subj-strong);outline-offset:4px}
+.wd .pbar,.wd a.go{justify-self:stretch}
+@keyframes wdpop{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.wd{animation:none}}`;
 
 /** The block after the materials (UX-27): it takes focus when the page opens at #done-state, after a press. */
 function doneBlock(t: Label, space: SpaceView, lessonId: string, d: DoneBlock): Html {
+  // LMS redesign R3 (ux-plan section 2, markHint): the marks are the learner's only; a preview shows the same line (W3a AT-2).
+  const hint = html`<p class="mark-hint">${t('markHint')}</p>`;
   if (d.kind === 'inert') {
     return html`
-<section id="done-state" class="done-block" tabindex="-1">${doneStyle}<button type="button" id="done-control"${INERT}>${t('markDone')}</button></section>`;
+<section id="done-state" class="done-block" tabindex="-1">${doneStyle}<button type="button" id="done-control"${INERT}>${t('markDone')}</button>${hint}</section>`;
   }
   const status = d.status
     ? html`<p id="done-status" class="${d.status === 'failed' ? 'error' : 'done'}" role="status">${t(STATUS_KEY[d.status])}${d.change ? html` <span id="open-change" data-change="${d.change.kind}">${sentence(t, CHANGE_KEY[d.change.kind], { title: d.change.title })}</span>` : ''}</p>`
@@ -663,7 +677,22 @@ function doneBlock(t: Label, space: SpaceView, lessonId: string, d: DoneBlock): 
   const now = d.done ? html`<p class="done-now" data-done="block"><span class="tick" aria-hidden="true">✓</span><span>${t('doneTag')}</span></p>` : '';
   const control = html`<form id="done-control" method="post" action="${`/s/${space.id}/read/${lessonId}/done`}"><input type="hidden" name="state" value="${d.done ? 'not-done' : 'done'}"><button type="submit"${d.done ? html` class="undo"` : ''}>${t(d.done ? 'markNotDone' : 'markDone')}</button></form>`;
   return html`
-<section id="done-state" class="done-block" tabindex="-1">${doneStyle}${status}${now}${control}</section>`;
+<section id="done-state" class="done-block" tabindex="-1">${doneStyle}${status}${now}${control}${hint}</section>`;
+}
+
+/** The "well done" card (LMS redesign R3, product-contract section 9, P5, UX-118): at the top of the lesson page in the
+ * GET after the press that finished the chapter, from the viewer's own marks. A role=status region whose heading takes
+ * focus from the address (#well-done); a star disc, the subject's progress text with a decorative bar, and one filled
+ * button: «ابدأ «<next chapter>»» when it is open for the viewer, otherwise «العودة إلى «<subject>»». The done block
+ * (#done-state) stays after it. Its pop is off under reduced motion (the shared rule in layout.ts). */
+function wellDoneCard(t: Label, lang: Lang, space: SpaceView, subject: { id: string; title: string }, chapterId: string, w: WellDone): Html {
+  const go = w.next
+    ? html`<a id="well-done-go" class="go btn-strong" href="${lessonHref(space, w.next.lessonId)}"><span>${withMarkup(t, 'startChapter', { title: html`<bdi>${w.next.title}</bdi>` })}</span></a>`
+    : html`<a id="well-done-go" class="go btn-strong" href="${subjectHref(space, subject.id, chapterId)}"><span>${withMarkup(t, 'backToSubject', { title: html`<bdi>${subject.title}</bdi>` })}</span></a>`;
+  return html`<section id="well-done-card" class="wd" role="status" aria-labelledby="well-done"><style>${raw(WD_CSS)}</style><span class="disc wd-star">${icon('star')}</span>
+<h2 id="well-done" tabindex="-1">${withMarkup(t, 'wellDone', { title: html`<bdi>${w.chapterTitle}</bdi>` })}</h2>
+<p class="wd-progress"><bdi>${subject.title}</bdi> · <span>${doneLine(t, lang, w.done, w.total)}</span></p>${pbar(w.done, w.total)}
+${go}</section>`;
 }
 
 /** The breadcrumb of a lesson (R2, UX-111): subject › chapter, the kit words kept for screen readers. */
@@ -679,9 +708,10 @@ export function lessonPage(
   t: Label,
   lang: Lang,
   space: SpaceView,
-  v: { subject: SubjectHead; lesson: LessonRow; materials: MaterialRow[]; place: LessonPlace; notice?: NoticeForm | null; done?: DoneBlock | null; locks?: ChapterLocks | null },
+  v: { subject: SubjectHead; lesson: LessonRow; materials: MaterialRow[]; place: LessonPlace; notice?: NoticeForm | null; done?: DoneBlock | null; locks?: ChapterLocks | null; well?: WellDone | null },
 ): Html {
   const { title, body_text: intro } = v.lesson;
+  const well = v.well ? wellDoneCard(t, lang, space, { id: v.subject.id, title: v.subject.title }, v.lesson.chapter_id, v.well) : '';
   const top = { id: v.subject.id, title: v.subject.title };
   const files = v.materials;
   const introBlock = intro ? html`<p class="body" dir="auto">${intro}</p>` : '';
@@ -693,7 +723,7 @@ export function lessonPage(
     ? html`
 <p id="done-tag" class="done-tag" data-done="tag"><span aria-hidden="true">✓</span><span>${t('doneTag')}</span></p>`
     : '';
-  const body = html`<div class="l-page" style="${subjectVars(v.subject.id, lookOf(v.subject.id, v.subject.look_colour, v.subject.look_icon))}">${crumbs(t, space, top, v.lesson)}
+  const body = html`<div class="l-page" style="${subjectVars(v.subject.id, lookOf(v.subject.id, v.subject.look_colour, v.subject.look_icon))}">${well}${crumbs(t, space, top, v.lesson)}
 <div id="lesson-head" class="title-block">
 <h1 id="lesson-title" dir="auto">${title}</h1>
 <p id="lesson-place" class="muted">${sentence(t, 'lessonPlace', { place: where })}</p>${tag}

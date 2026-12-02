@@ -744,6 +744,13 @@ const en = {
   chapterProgress: '{n} of {total}',
   materialKinds: 'Content types',
   outlineNav: 'Outline',
+  // LMS redesign wave R3 (section 9, ux-plan section 2): the "well done" card, the quiz cards, the hint of the done block, the C-7 line (Q2).
+  wellDone: 'Well done! You finished “{title}”',
+  startChapter: 'Start “{title}”',
+  questionOf: 'Question {n} of {m}',
+  markHint: 'Only you can see your marks',
+  guardianSees: '{yourGuardian}\'s account shows your results and quiz scores, not your done marks.',
+  guardianSeesActivity: 'It also shows your recent activity and your to-do list.',
 };
 
 export type UiKey = keyof typeof en;
@@ -1470,6 +1477,12 @@ const ar: Record<UiKey, string> = {
   chapterProgress: '{n} من {total}',
   materialKinds: 'أنواع المحتوى',
   outlineNav: 'الفهرس',
+  wellDone: 'أحسنت! أنهيت «{title}»',
+  startChapter: 'ابدأ «{title}»',
+  questionOf: 'سؤال {n} من {m}',
+  markHint: 'لا يرى علامتك أحد غيرك',
+  guardianSees: 'يظهر في حساب {yourGuardian}: نتائجك ودرجات اختباراتك القصيرة. ولا تظهر فيه علامات «تمّ».',
+  guardianSeesActivity: 'ويظهر فيه أيضًا نشاطك الأخير وقائمة المطلوب منك.',
 };
 
 export const UI: Record<'ar' | 'en', Record<UiKey, string>> = { en, ar };

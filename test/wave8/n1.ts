@@ -70,6 +70,9 @@ export function normalise(res: Response, raw: Buffer, madeUp?: string): { header
   const headers: [string, string][] = [];
   res.headers.forEach((value, name) => {
     if (name === 'set-cookie') return;
+    // LMS redesign R3 (product-contract on PIL-322, section 9 and the UX-27 row): a done press that finishes its chapter
+    // lands on the "well done" card's heading (#well-done) instead of #done-state; the rest of the address is compared.
+    if (name === 'location') value = value.replace(/(\/read\/[^?#]+\?marked=done[^#]*)#well-done$/, '$1#done-state');
     headers.push([name, name === 'date' ? PLACEHOLDER.date : value]);
   });
   for (const _ of res.headers.getSetCookie()) headers.push(['set-cookie', PLACEHOLDER.cookie]);

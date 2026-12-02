@@ -244,7 +244,11 @@ describe('W2 AT-4.3 every preview page shows no tick, tag or progress line, draw
           assert.ok(block, `${name} ${lang} ${p.path}: the done block is drawn`);
           assert.ok(!/<form\b/.test(block), `${p.path}: no form`);
           assert.match(block, /<button type="button" id="done-control" aria-disabled="true" aria-describedby="preview-reason">/, `${p.path}: inert, described by the reason sentence`);
-          assert.equal(plain(block), word(lang, 'markDone'), `${p.path}: "Mark as done", whatever anyone marked`);
+          // LMS redesign R3 (ux-plan section 2, markHint): the done block ends with the line that the marks are the learner's
+          // own; the preview draws it too (W3a AT-2: the preview looks like the learner's page). The rest is unchanged.
+          const hint = /<p class="mark-hint">([\s\S]*?)<\/p>/.exec(block)?.[1];
+          assert.equal(hint, word(lang, 'markHint'), `${p.path}: the markHint line`);
+          assert.equal(plain(block.replace(/<p class="mark-hint">[\s\S]*?<\/p>/, '')), word(lang, 'markDone'), `${p.path}: "Mark as done", whatever anyone marked`);
         }
       }
     }
@@ -367,9 +371,17 @@ describe('UX-27 done block on the lesson page', { concurrency: false }, () => {
     assert.deepEqual(seen.slice(at - 1, at + 3), ['materials', 'done-button', 'next-lesson', 'previous-lesson'], 'Tab order: materials, done button, Next, Previous');
 
     // The press (script on): the page opens at the block, which has focus; the status line says it.
+    // LMS redesign R3 (contract on PIL-322, section 9 and the UX-27 row of section 5): when this press finishes the
+    // chapter (Adding fractions already done by an earlier test in this file), the page opens at the "well done" card,
+    // whose heading takes focus, and #done-state with its status line follows the card in the DOM. A press that does
+    // not finish a chapter lands at #done-state as before (R3 AT-R3.1c).
+    const finishes = Number((await w.p.sql(`SELECT COUNT(*) AS n FROM done_mark d JOIN user u ON u.id = d.learner_user_id WHERE u.username = '${SALMA.username}' AND d.lesson_id = '${s.lessons['Adding fractions']}'`))[0].n) === 1;
     await pressButton(page);
-    assert.ok(page.url().endsWith(`${path}?marked=done#done-state`), 'lands at the block');
-    assert.equal(await page.evaluate(() => document.activeElement?.id), 'done-state', 'focus is on #done-state after the press');
+    const anchor = finishes ? 'well-done' : 'done-state';
+    assert.ok(page.url().endsWith(`${path}?marked=done#${anchor}`), `lands at #${anchor}`);
+    assert.equal(await page.evaluate(() => document.activeElement?.id), anchor, `focus is on #${anchor} after the press`);
+    assert.equal(await page.locator('#well-done-card').count(), finishes ? 1 : 0, finishes ? 'the card is drawn' : 'no card');
+    if (finishes) assert.ok(await page.evaluate(() => Boolean(document.getElementById('well-done-card')!.compareDocumentPosition(document.getElementById('done-state')!) & Node.DOCUMENT_POSITION_FOLLOWING)), '#done-state follows the card');
     assert.equal((await page.locator('#done-state [role="status"]').innerText()).trim(), word('ar', 'markedDone'), 'the status line inside the block');
     assert.equal((await page.locator('#done-state .done-now').innerText()).replace(/\s+/g, ' ').trim(), `✓ ${word('ar', 'doneTag')}`, 'a tick with the text "Done"');
     const done = await buttonFacts(page);
@@ -380,9 +392,14 @@ describe('UX-27 done block on the lesson page', { concurrency: false }, () => {
     const [m2] = await measure(page, '#done-control button');
     assert.ok(m2.contrast >= 4.5, `"Mark as not done" contrast ${m2.contrast.toFixed(2)}`);
     await uxShot(page, 'UX-27-phone-ar-done');
-    // From the focused block: the block's button, then Next.
+    // From the focused block: the block's button, then Next (R3: from the card heading, the card's one button first).
+    if (finishes) {
+      await page.keyboard.press('Tab');
+      assert.equal(await focusedId(page), 'well-done-go', 'the next Tab reaches the card\'s button');
+      await page.locator('#done-state').focus();
+    }
     await page.keyboard.press('Tab');
-    assert.equal(await focusedId(page), 'done-button', 'the next Tab reaches the block\'s button');
+    assert.equal(await focusedId(page), 'done-button', 'then the block\'s button');
     await page.keyboard.press('Tab');
     assert.equal(await focusedId(page), 'next-lesson', 'then Next');
 
@@ -411,10 +428,13 @@ describe('UX-27 done block on the lesson page', { concurrency: false }, () => {
     await en.ctx.close();
 
     // Script off: the same press, the same focus.
+    // R3: Comparing fractions is done (the English press above), so marking Adding fractions finishes the chapter:
+    // without script too the page opens at the "well done" card's heading, #done-state after it.
     const off = await browserAs(browser, w, SALMA, { lang: 'ar', script: false });
     await off.page.goto(w.p.url + lessonPath(s, s.lessons['Adding fractions']));
     await pressButton(off.page);
-    assert.equal(await off.page.evaluate(() => document.activeElement?.id), 'done-state', 'script off: focus is on #done-state after the press');
+    assert.equal(await off.page.evaluate(() => document.activeElement?.id), 'well-done', 'script off: focus is on the card heading after the finishing press');
+    assert.ok(await off.page.evaluate(() => Boolean(document.getElementById('well-done-card')!.compareDocumentPosition(document.getElementById('done-state')!) & Node.DOCUMENT_POSITION_FOLLOWING)), 'script off: #done-state follows the card');
     assert.equal((await off.page.locator('#done-state [role="status"]').innerText()).trim(), word('ar', 'markedDone'));
     await pressButton(off.page);
     assert.equal(await off.page.evaluate(() => document.activeElement?.id), 'done-state', 'script off: focus is on #done-state after the undo');

@@ -109,6 +109,20 @@ export async function linkedLearners(db: Db, spaceId: string, guardianId: string
     .map(({ id, display_name }) => ({ id, display_name }));
 }
 
+/** LMS redesign R3 (Q2, the C-7 line on My account): whether a guardian sees this learner here now, by the rule
+ * of linkedLearners seen from the learner's side: an open link from someone else whose guardian membership of this
+ * space is active today (the learner's own membership is the caller's check). */
+export async function hasLinkedGuardian(db: Db, spaceId: string, learnerId: string, nowMs: number): Promise<boolean> {
+  const rows = await db.all<{ valid_from: string; valid_until: string; ended_on: string | null }>(
+    `SELECT m.valid_from, m.valid_until, m.ended_on
+       FROM guardian_link gl
+       JOIN membership m ON m.space_id = gl.space_id AND m.user_id = gl.guardian_user_id AND m.role = 'guardian'
+      WHERE gl.space_id = ? AND gl.learner_user_id = ? AND gl.ended_at IS NULL AND gl.learner_user_id <> gl.guardian_user_id`,
+    spaceId, learnerId,
+  );
+  return rows.some((r) => membershipStatus(r.valid_from, r.valid_until, nowMs, r.ended_on) === 'active');
+}
+
 /** One linked learner, when this guardian may see them now; otherwise null
  * (not linked, link removed, access ended, another space, or no such person). */
 export async function linkedLearner(db: Db, spaceId: string, guardianId: string, learnerId: string, nowMs: number): Promise<LinkedLearner | null> {

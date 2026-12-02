@@ -186,10 +186,12 @@ describe('AT-4 a learner sees exactly what was assigned', { concurrency: false }
     assert.equal((await other.get(`/s/${spaceId}`)).status, 200, 'a second sign-in works before the change');
 
     await Promise.all([salma.waitForEvent('load'), salma.click('a#nav-account')]);
-    assert.match(salma.url(), /\/account$/);
+    // Redesign R3 (contract on PIL-322, section 9, P10): a learner's bar opens My account inside the space shell (?s=<space>).
+    assert.match(salma.url(), new RegExp(`/account\\?s=${spaceId}$`));
     assert.equal(await salma.getAttribute('html', 'dir'), 'rtl', 'My account is right-to-left');
     assert.equal(await salma.getAttribute('html', 'lang'), 'ar', 'My account is in the space\'s first language');
-    await assertNoEditControls(salma, 'my account', ['signout', 'change-password']);
+    // R3 (UX-119): the language pair and a sign-out button sit on the page itself.
+    await assertNoEditControls(salma, 'my account', ['signout', 'change-password', 'set-language', 'account-signout']);
     await shot(salma, '02-my-account');
 
     // The current password is required.

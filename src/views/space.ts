@@ -50,7 +50,7 @@ export function learnerUrl(space: SpaceView, rest = ''): string {
 }
 
 /** The page the navigation marks as current (wave 1, UX-3; LMS redesign R1a, S9: My subjects and To do). */
-export type NavCurrent = 'home' | 'results' | 'mySubjects' | 'todo' | 'guardian';
+export type NavCurrent = 'home' | 'results' | 'mySubjects' | 'todo' | 'guardian' | 'account';
 
 /** The URL segment of My subjects (S9: /s/<space>/subjects). An address, not a page word: spelled from the concept
  * key so the label guard (test/guards/no-hardcoded-labels.test.ts) reads no kit word in a literal. */
@@ -82,10 +82,11 @@ export function spaceNav(t: Label, space: SpaceView, current?: NavCurrent, bar =
     html`<a id="${id}" href="${href}"${mark(on)}>${icon(name)}<span>${word}</span></a>`;
   const home = item('nav-home', learnerUrl(space), 'home', t('home'), current === 'home');
   const guardian = space.guardian ? item(html`nav-${'guardian'}`, `/s/${space.id}/linked`, 'people', t('guardianHome'), current === 'guardian') : '';
-  // In a preview, My account keeps its text and place and leads nowhere (section 6.3).
+  // In a preview, My account keeps its text and place and leads nowhere (section 6.3). LMS redesign R3 (section 9): a
+  // learner's leads to My account inside this space (?s=), the others' to the plain page as before.
   const account = space.preview
     ? html`<a id="nav-account" tabindex="0"${INERT}>${icon('user')}<span>${t('myAccount')}</span></a>`
-    : item('nav-account', '/account', 'user', t('myAccount'), false);
+    : item('nav-account', space.learner ? `/account?s=${space.id}` : '/account', 'user', t('myAccount'), current === 'account');
   let items: (Html | string)[];
   if (space.learner) {
     const results = item('nav-results', learnerUrl(space, '/results'), 'chart', t('myResults'), current === 'results');

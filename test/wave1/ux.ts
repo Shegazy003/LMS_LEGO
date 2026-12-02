@@ -61,6 +61,9 @@ export async function overflow(page: Page): Promise<{ sideways: number; clipped:
       // LMS redesign R1a: a visually hidden heading (screen readers only) and a line cut on purpose with an ellipsis (UX-99's
       // announcement line) are not clipped text.
       if (e.classList.contains('sr-only') || cs.textOverflow === 'ellipsis') continue;
+      // LMS redesign R3 (UX-116, R3-A): the quiz card track shows one card at a time on a phone and moves only by its
+      // next/previous links; it is wider than its box on purpose. Each card inside it is still checked on its own.
+      if (e.hasAttribute('data-track')) continue;
       if (e.scrollWidth > e.clientWidth + 1) clipped.push(`${e.tagName.toLowerCase()}${e.id ? '#' + e.id : ''}.${e.className}: ${e.innerText.slice(0, 40)}`);
     }
     return { sideways: root.scrollWidth - root.clientWidth, clipped };

@@ -274,6 +274,11 @@ const WAVE7_QUIZ_READS: Record<string, number> = {
   'Salma outline': 1, 'Salma outline open=all': 1, 'Amal outline': 1, 'Hadeer preview outline': 1, 'Amal preview outline': 1,
 };
 
+// LMS redesign R3 (product-contract on PIL-322, section 9 and the UX-27 row, AMBER R3-C): a done press of a subject not in
+// order reads the outline and the learner's own marks to decide whether it lands on the "well done" card: two more on the
+// mark POST only (S13 budgets the pages, not the press). Named in CANDIDATE READY (the Lead decides).
+const R3_WELL_DONE_READS: Record<string, number> = { 'Salma mark POST': 2 };
+
 describe('W4 AT-1.4 with the setting off no page makes more reads than main\'s (statement spy)', { concurrency: false }, () => {
   it('W4 AT-1.4 (d) the read counts with every setting off are at most main\'s, page by page', async (t) => {
     const w = await wave4World();
@@ -314,7 +319,7 @@ describe('W4 AT-1.4 with the setting off no page makes more reads than main\'s (
       t.diagnostic(`AT-1.4 (d) reads with the setting off: ${counts.map((x) => `${x.name}: ${x.n} (main ${MAIN_READS[x.name]})`).join('; ')}`);
       for (const x of counts) {
         assert.ok(x.status === 200 || x.status === 303, `${x.name}: ${x.status}`);
-        const allowed = MAIN_READS[x.name] + (WAVE5_CARD_READS[x.name] ?? 0) + (WAVE6_TODO_READS[x.name] ?? 0) + (WAVE7_QUIZ_READS[x.name] ?? 0);
+        const allowed = MAIN_READS[x.name] + (WAVE5_CARD_READS[x.name] ?? 0) + (WAVE6_TODO_READS[x.name] ?? 0) + (WAVE7_QUIZ_READS[x.name] ?? 0) + (R3_WELL_DONE_READS[x.name] ?? 0);
         assert.ok(x.n <= allowed, `${x.name}: ${x.n} reads, main ${MAIN_READS[x.name]}, allowed ${allowed}`);
       }
     } finally {

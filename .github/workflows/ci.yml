@@ -2648,6 +2648,107 @@ jobs:
         with:
           name: evidence-redesign-r2
           path: evidence/
+  # LMS redesign wave R3 (product-contract rev c63f0eed and ux-plan rev 4b1f5917 on
+  # PIL-322, section 9): quiz pages, My results, the private "well done" card and
+  # My account. One step per acceptance criterion part and per UX item.
+  redesign-r3:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      WRANGLER_SEND_METRICS: "false"
+      LMS_TEST_RUNTIME: in-process
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install (lockfile only, when present)
+        run: if [ -f package-lock.json ]; then npm ci; fi
+      - name: Read the Playwright version
+        id: playwright
+        run: |
+          echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+          echo "image=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
+      - name: Cache Chromium for the browser test
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.image }}-${{ steps.playwright.outputs.version }}-chromium
+      - name: Install Chromium for the browser test
+        timeout-minutes: 10
+        run: |
+          npx playwright install-deps chromium
+          for attempt in 1 2 3; do
+            timeout 180 npx playwright install chromium && exit 0
+            echo "::warning::Chromium install attempt $attempt did not finish; retrying"
+            sleep 10
+          done
+          exit 1
+      - name: Build the static assets (fonts and licence)
+        run: npm run build:assets
+      - name: AT-R3.1a well done card after the finishing press
+        if: success() || failure()
+        run: npm run test:redesign -- --test-name-pattern='^AT-R3\.1a ' test/redesign/r3.test.ts
+      - name: AT-R3.1b back to the subject when the next chapter is locked
+        if: success() || failure()
+        run: npm run test:redesign -- --test-name-pattern='^AT-R3\.1b ' test/redesign/r3.test.ts
+      - name: AT-R3.1c no card for others, previews, guardians, un-marks
+        if: success() || failure()
+        run: npm run test:redesign -- --test-name-pattern='^AT-R3\.1c ' test/redesign/r3.test.ts
+      - name: AT-R3.1d done block after the card and reachable by Tab
+        if: success() || failure()
+        run: npm run test:redesign -- --test-name-pattern='^AT-R3\.1d ' test/redesign/r3.test.ts && npm run test:redesign -- --test-name-pattern='^UX-118 ' test/redesign/r3-ux.test.ts
+      - name: AT-R3.1e no animation under reduced motion
+        if: success() || failure()
+        run: npm run test:redesign -- --test-name-pattern='^UX-118 ' test/redesign/r3-ux.test.ts
+      - name: AT-R3.1 S13 lesson page with the card budget
+        if: success() || failure()
+        run: npm run test:redesign -- --test-name-pattern='^AT-R3\.1 S13 ' test/redesign/r3.test.ts
+      - name: AT-R3.2a wave 7 learner quiz tests stay green
+        if: success() || failure()
+        run: npm run test:wave3b -- test/wave7/at3.test.ts test/wave7/at4-learner.test.ts test/wave7/ux-learner.test.ts
+      - name: AT-R3.2 quiz take and result cards markup
+        if: success() || failure()
+        run: npm run test:redesign -- --test-name-pattern='^AT-R3\.2 ' test/redesign/r3.test.ts
+      - name: AT-R3.2b one card at a time with script and focus on change
+        if: success() || failure()
+        run: npm run test:redesign -- --test-name-pattern='^UX-116 AT-R3\.2b ' test/redesign/r3-ux.test.ts
+      - name: AT-R3.2c without script all cards and one submit
+        if: success() || failure()
+        run: npm run test:redesign -- --test-name-pattern='^UX-116 AT-R3\.2c ' test/redesign/r3-ux.test.ts
+      - name: AT-R3.2d choices 52 px and selected by border and radio
+        if: success() || failure()
+        run: npm run test:redesign -- --test-name-pattern='^UX-116 AT-R3\.2d ' test/redesign/r3-ux.test.ts
+      - name: AT-R3.3 My results newest first with a neutral score
+        if: success() || failure()
+        run: npm run test:redesign -- --test-name-pattern='^AT-R3\.3 ' test/redesign/r3.test.ts && npm run test:redesign -- --test-name-pattern='^UX-117 ' test/redesign/r3-ux.test.ts
+      - name: AT-R3.4a account in the space shell from the bar
+        if: success() || failure()
+        run: npm run test:redesign -- --test-name-pattern='^AT-R3\.4a ' test/redesign/r3.test.ts
+      - name: AT-R3.4b another space gives the plain account page
+        if: success() || failure()
+        run: npm run test:redesign -- --test-name-pattern='^AT-R3\.4b ' test/redesign/r3.test.ts
+      - name: AT-R3.4c the C-7 line only with a linked guardian
+        if: success() || failure()
+        run: npm run test:redesign -- --test-name-pattern='^AT-R3\.4c ' test/redesign/r3.test.ts
+      - name: UX-116 quiz cards with and without script, focus on change
+        if: success() || failure()
+        run: npm run test:redesign -- --test-name-pattern='^UX-116 ' test/redesign/r3-ux.test.ts
+      - name: UX-117 results cards neutral score
+        if: success() || failure()
+        run: npm run test:redesign -- --test-name-pattern='^UX-117 ' test/redesign/r3-ux.test.ts
+      - name: UX-118 well done card shown only when a chapter is finished
+        if: success() || failure()
+        run: npm run test:redesign -- --test-name-pattern='^UX-118 ' test/redesign/r3-ux.test.ts
+      - name: UX-119 account page and space shell
+        if: success() || failure()
+        run: npm run test:redesign -- --test-name-pattern='^UX-119 ' test/redesign/r3-ux.test.ts
+      - name: Upload evidence (redesign R3 screenshots)
+        if: always() && hashFiles('evidence/**') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidence-redesign-r3
+          path: evidence/
   # AT-14a: rollback holds. The code live before release 2 (main at f3b1fa7,
   # the H-1 version 528786a4, the rollback target) is checked out beside this
   # commit and given this commit's migrations, so the old code runs on a

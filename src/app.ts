@@ -22,13 +22,13 @@ import { LANGS, LANG_COOKIE, deviceLang, langChoice, makeLabel, type Concept, ty
 import { cleanDisplayName, cleanItemName, isUsername, typedUsername } from './names.ts';
 import { readLabels, switchedKit } from './kits/edit.ts';
 import {
-  chapterLocks, continueWhere, findFile, findLesson, hiddenNow, learnerCards, learnerChapterLocks, lessonMaterials, lessonSequence, notOpenYet, outline,
+  chapterFinished, chapterLocks, continueWhere, findFile, findLesson, hiddenNow, learnerCards, learnerChapterLocks, lessonMaterials, lessonSequence, notOpenYet, outline,
   previewCards, previewTodo, previewableSubject, readableSubject, shownChapters,
-  subjectLooks, subjectsForPublisher, type ChapterLocks, type OutlineChapter, type Previewer, type SubjectRow,
+  subjectLooks, subjectsForPublisher, wellDoneOf, type ChapterLocks, type OutlineChapter, type Previewer, type SubjectRow, type WellDone,
 } from './learning.ts';
 import { doneLessonIds, isDone, learnerTodo, linkedAsLearner, markDone, markNotDone, markOrder, readsAsLearner, signedInLearner } from './progress.ts';
 import { previewFrame, type PreviewScope } from './views/preview.ts';
-import { isGuardianHere, isLearnerHere, link, linkedLearner, linkedLearners, linksOf, subjectsSeenBy, subjectsSeenByLinked, unlink } from './guardians.ts';
+import { hasLinkedGuardian, isGuardianHere, isLearnerHere, link, linkedLearner, linkedLearners, linksOf, subjectsSeenBy, subjectsSeenByLinked, unlink } from './guardians.ts';
 import { activityOf, activitySetting, lastOpenedOfLinked, linkedSince, recordOpen, recordingSince, switchOff, switchOn, type ActivitySetting } from './activity.ts';
 import { noticeCookieName, noticeCookieOptions, noticeFormFor, type NoticeForm } from './notice.ts';
 import { adminActivityOffPage, adminActivityPage, guardianActivityPage, type AdminActivityView } from './views/activity.ts';
@@ -71,7 +71,7 @@ import {
 } from './reset.ts';
 import { registerTestHooks } from './test-hooks.ts';
 import { FREE_PLAN, UsageMeter, type FlushBatch } from './usage.ts';
-import { accountPage, languagePage } from './views/account.ts';
+import { accountPage, languagePage, type AccountShell } from './views/account.ts';
 import { peoplePage, setPage, setsPage, topicPage, topicsPage, type AppointForm, type ItemNotice, type OrderStatus } from './views/admin.ts';
 import { recoverPage, recoveryCodePage, setupPage, signInPage } from './views/auth.ts';
 import { layout, messagePage, type Html } from './views/layout.ts';
@@ -1305,14 +1305,19 @@ app.get('/s/:spaceId/read/:lessonId', async (c) => {
   // LMS wave 2 (section 4): the done block, only for a person reading this lesson as a learner, with their own state.
   // The status line of a press shows only when it matches the stored state; a failed save always says so.
   let done: DoneBlock | null = null;
-  // In order, the marks already read give this lesson's state (no further read); otherwise wave 2's one read.
+  let well: WellDone | null = null;
+  // In order, the marks already read give this lesson's state (no further read); otherwise wave 2's one read, which
+  // after a done press (LMS redesign R3) reads all of this learner's marks instead of one, for the "well done" card.
   if (asLearner) {
-    const isMarked = marks ? marks.has(lesson.id) : await isDone(db, signedInLearner(c), lesson.id);
     const asked = c.req.query('marked');
+    const own = marks ?? (asked === 'done' ? await doneLessonIds(db, signedInLearner(c)) : null);
+    const isMarked = own ? own.has(lesson.id) : await isDone(db, signedInLearner(c), lesson.id);
     const status = asked === 'failed' || (asked === 'done' && isMarked) || (asked === 'not-done' && !isMarked) ? asked : null;
     done = { kind: 'learner', done: isMarked, status, change: inOrder && locks && status ? openChange(c, { parts, locks }, lesson, status) : null };
+    // LMS redesign R3 (section 9, UX-118): computed at this GET from the viewer's own marks, nothing stored.
+    if (status === 'done' && own) well = wellDoneOf(parts, own, locks, lesson.chapter_id);
   }
-  return page(c, lessonPage(t, lang, view, { subject, lesson, materials, place, notice, done, locks }));
+  return page(c, lessonPage(t, lang, view, { subject, lesson, materials, place, notice, done, locks, well }));
 });
 
 // LMS wave 2 (section 4): "Mark as done" and "Mark as not done", a plain form
@@ -1365,7 +1370,16 @@ app.post('/s/:spaceId/read/:lessonId/done', async (c) => {
     if ([...lockedBefore.keys()].some((id) => !lockedAfter.has(id))) change = '&opened=1';
     else if ([...lockedAfter.keys()].some((id) => !lockedBefore.has(id))) change = '&relocked=1';
   }
-  return c.redirect(`/s/${space.id}/read/${lesson.id}?marked=${marked}${change}#done-state`, 303);
+  // LMS redesign R3 (section 5, UX-27 row): the press that finishes the chapter lands on the "well done" card's heading;
+  // the page decides by itself whether to draw the card. In order the marks and outline are already read; otherwise two reads.
+  let at = '#done-state';
+  if (marked === 'done') {
+    const parts = order ? order.parts : shownChapters(await outline(db, space.id, subject.id), today);
+    const after = order ? new Set(order.marks) : await doneLessonIds(db, signedInLearner(c));
+    after.add(lesson.id);
+    if (chapterFinished(parts, after, lesson.chapter_id)) at = '#well-done';
+  }
+  return c.redirect(`/s/${space.id}/read/${lesson.id}?marked=${marked}${change}${at}`, 303);
 });
 
 app.get('/s/:spaceId/file/:materialId', async (c) => {
@@ -3756,7 +3770,15 @@ app.post('/s/:spaceId/admin/activity/off', async (c) => {
 // language and direction when the space offers it; outside any space it
 // decides every signed-in page. Without a choice: the space's first language,
 // else the browser's, as before.
+// LMS redesign R3 (S13): My account now shows the language pair itself, so it reuses the choices the gate below read
+// for this request instead of reading them a second time (every other page reads as before).
+const accountLanguagesRead = new WeakMap<Request, { lang: Lang; choices: readonly Lang[] }>();
 async function accountLanguages(c: C): Promise<{ lang: Lang; choices: readonly Lang[] }> {
+  const read = await readAccountLanguages(c);
+  accountLanguagesRead.set(c.req.raw, read);
+  return read;
+}
+async function readAccountLanguages(c: C): Promise<{ lang: Lang; choices: readonly Lang[] }> {
   const user = c.get('user')!;
   const row = await c.get('db').first<{ json: string }>(
     `SELECT k.json FROM membership m JOIN space s ON s.id = m.space_id JOIN kit k ON k.id = s.kit_id
@@ -3774,9 +3796,41 @@ use('/account/*', async (c, next) => {
   await next();
 });
 
-function renderAccount(c: C, extra: { error?: string; done?: boolean; languageDone?: boolean } = {}, status: 200 | 400 = 200) {
+/** LMS redesign R3 (product-contract section 9, UX-119): with ?s=<space> and an active learner membership there, My
+ * account is drawn inside that space (its header, its navigation with My account current, its words and language rule)
+ * with the C-7 line's facts; otherwise null, and the page is the plain one, byte for byte. */
+async function accountShell(c: C): Promise<{ shell: AccountShell; t: Label; lang: Lang } | null> {
+  const spaceId = c.req.query('s');
+  if (!spaceId) return null;
+  const db = c.get('db');
   const user = c.get('user')!;
-  return page(c, accountPage(label(c), c.get('lang'), { displayName: user.display_name, username: user.username, ...extra }), status);
+  const at = now();
+  const rows = await db.all<{ name: string; json: string; role: string; valid_from: string; valid_until: string; ended_on: string | null }>(
+    `SELECT s.name, k.json, m.role, m.valid_from, m.valid_until, m.ended_on
+       FROM membership m JOIN space s ON s.id = m.space_id JOIN kit k ON k.id = s.kit_id
+      WHERE m.space_id = ? AND m.user_id = ?`,
+    spaceId, user.id,
+  );
+  const roles = rows.filter((r) => membershipStatus(r.valid_from, r.valid_until, at, r.ended_on) === 'active').map((r) => r.role);
+  if (!roles.includes('learner')) return null;
+  const kit = loadKit(rows[0].json);
+  const lang = user.lang && kit.languages.includes(user.lang) ? user.lang : kit.languages[0];
+  const view: SpaceView = {
+    id: spaceId, name: rows[0].name, primaryColor: kit.theme.primaryColor, hasLogo: Boolean(kit.theme.logoKey),
+    guardian: roles.includes('guardian'), learner: true, staff: roles.includes('admin') || roles.includes('publisher'),
+  };
+  const guarded = await hasLinkedGuardian(db, spaceId, user.id, at);
+  const activity = guarded && (await activitySetting(db, spaceId)).enabled;
+  return { shell: { view, languages: kit.languages, guarded, activity }, t: makeLabel(lang, kit), lang };
+}
+
+async function renderAccount(c: C, extra: { error?: string; done?: boolean; languageDone?: boolean } = {}, status: 200 | 400 = 200) {
+  const user = c.get('user')!;
+  const inSpace = await accountShell(c);
+  const { choices } = accountLanguagesRead.get(c.req.raw) ?? (await accountLanguages(c));
+  const v = { displayName: user.display_name, username: user.username, ...extra };
+  if (inSpace) return page(c, accountPage(inSpace.t, inSpace.lang, { ...v, languages: inSpace.shell.languages, shell: inSpace.shell }), status);
+  return page(c, accountPage(label(c), c.get('lang'), { ...v, languages: choices }), status);
 }
 
 app.get('/account', (c) => renderAccount(c, { languageDone: c.req.query('done') === 'language' }));
@@ -3791,11 +3845,14 @@ app.get('/account/language', (c) => renderLanguage(c));
 app.post('/account/language', async (c) => {
   const user = c.get('user')!;
   const { choices } = await accountLanguages(c);
-  const typed = field(await c.req.parseBody(), 'lang');
+  const body = await c.req.parseBody();
+  const typed = field(body, 'lang');
   const chosen = choices.find((l) => l === typed);
   if (!chosen) return renderLanguage(c, label(c)('languageInvalid'));
   await c.get('db').run('UPDATE user SET lang = ? WHERE id = ?', chosen, user.id);
-  return c.redirect('/account?done=language', 303);
+  // LMS redesign R3: the pair on My account inside a space sends its space back (only a plain id shape is kept).
+  const from = field(body, 's');
+  return c.redirect(/^[A-Za-z0-9-]{1,64}$/.test(from) ? `/account?s=${from}&done=language` : '/account?done=language', 303);
 });
 
 app.post('/account/password', async (c) => {

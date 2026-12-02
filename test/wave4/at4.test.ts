@@ -306,6 +306,10 @@ const WAVE6_READS: Record<Kind, number> = { home: 1, outline: 0, lesson: 0, mark
 // so exactly one more there; every other request keeps its count. Named in CANDIDATE READY (the Lead decides).
 const WAVE7_READS: Record<Kind, number> = { home: 0, outline: 1, lesson: 0, mark: 0, file: 0 };
 const MAIN = Object.fromEntries((Object.keys(MAIN_B4AD669) as Kind[]).map((k) => [k, MAIN_B4AD669[k] + WAVE5_READS[k] + WAVE6_READS[k] + WAVE7_READS[k]])) as Record<Kind, number>;
+// LMS redesign R3 (product-contract on PIL-322, section 9 and the UX-27 row, AMBER R3-C): with the setting off, a done press
+// reads the outline and the learner's own marks to decide whether it lands on the "well done" card: two more on the mark
+// POST only; with the setting on both are already read (no more). Named in CANDIDATE READY (the Lead decides).
+const MAIN_OFF = { ...MAIN, mark: MAIN.mark + 2 };
 
 describe('W4 AT-4.6 reads: off exactly main\'s; on at most 1 more on the outline, lesson and home, 2 more on a file and a mark POST, whatever the size', { concurrency: false }, () => {
   it('W4 AT-4.6 the counts with the setting off and on, in the wave 1 world and in a larger one, are printed', async (t) => {
@@ -352,7 +356,7 @@ describe('W4 AT-4.6 reads: off exactly main\'s; on at most 1 more on the outline
         await setOrder(w, true);
         const on = await measure();
         lines.push(`${size}, off: ${JSON.stringify(off)}; on: ${JSON.stringify(on)}`);
-        assert.deepEqual(off, MAIN, `${size}: with the setting off, exactly main's reads`);
+        assert.deepEqual(off, MAIN_OFF, `${size}: with the setting off, exactly main's reads`);
         for (const kind of ['home', 'outline', 'lesson'] as const) assert.ok(on[kind] <= MAIN[kind] + 1, `${size} ${kind}: at most 1 more (${on[kind]})`);
         for (const kind of ['mark', 'file'] as const) assert.ok(on[kind] <= MAIN[kind] + 2, `${size} ${kind}: at most 2 more (${on[kind]})`);
         first ??= on;

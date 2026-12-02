@@ -11,7 +11,7 @@
 // anyone else) and one result of theirs. Addresses use neutral words ("marks",
 // "results") so that no address names a kit word; every word on the page
 // comes from the label function and the space's kit.
-import { html } from 'hono/html';
+import { html, raw } from 'hono/html';
 import { utcDate } from '../access.ts';
 import type { ExamRow, HistoryEntry, OwnResult, PublishedRow, ResultRow, RosterRow } from '../exams.ts';
 import { markText } from '../exams.ts';
@@ -20,6 +20,8 @@ import { RENAME_MAX } from '../names.ts';
 import { dateText, errorBox, sentence, type Html } from './layout.ts';
 import { showDate } from '../format.ts';
 import { now } from '../clock.ts';
+import { icon } from '../icons.ts';
+import { lookOf, subjectVars } from '../look.ts';
 import { spacePage } from './learn.ts';
 import type { SpaceView } from './space.ts';
 
@@ -318,12 +320,37 @@ export function resultCard(t: Label, space: SpaceView, r: OwnResult, mode: 'link
 </li>`;
 }
 
+/** My results' card style (LMS redesign R3), drawn with that page only: every score the same ink colour and weight.
+ * One card per row at every width, so the name column keeps its room and no word breaks (UX-117, Verifier HOLD on 5f3d2f6). */
+const RCARDS_CSS = `.rcards{display:grid;gap:10px}
+.rcards>li{margin:0;padding:0}
+.rcard{display:grid;grid-template-columns:48px minmax(0,1fr) auto;align-items:center;gap:12px;min-height:64px;padding:12px;color:var(--ink);text-decoration:none}
+.rcard .sicon{width:48px;height:48px}
+.rmain{display:flex;flex-direction:column;min-width:0;gap:2px}
+.rmain .title{font-weight:600;overflow-wrap:break-word}
+.rsub{font-size:.875rem;color:var(--muted)}
+.rcards .score{font-size:1.5rem;font-weight:700;color:var(--ink);white-space:nowrap;direction:ltr;unicode-bidi:isolate}
+.rcards .corrected{display:block;padding:0 12px 10px;font-size:.875rem;color:var(--muted)}`;
+
+/** One card of My results (LMS redesign R3, P9, UX-117): the subject's icon tile on its colour, the result's name, subject ·
+ * date, and the score as a large figure «17 / 20» in the ink colour, the same colour and weight for every value (UX-74, UX-83:
+ * no judging cue, no percentage). The whole card links to the result's own page. */
+function myResultCard(t: Label, lang: Lang, space: SpaceView, r: OwnResult): Html {
+  const look = lookOf(r.subject_id ?? '', r.look_colour ?? null, r.look_icon ?? null);
+  const corrected = r.corrected_at === null ? '' : html`<div class="row"><span class="corrected">${t('correctedOn', { date: showDate(utcDate(r.corrected_at), lang, utcDate(now())) })}</span></div>`;
+  return html`<li class="card result" data-result="${r.id}">
+  <a class="rcard" href="/s/${space.id}/results/${r.id}" style="${subjectVars(r.subject_id ?? '', look)}"><span class="sicon">${icon(look.icon)}</span><span class="rmain"><span class="title"><bdi class="exam">${r.exam_title}</bdi></span>
+  <span class="rsub"><bdi class="subject">${r.subject_title}</bdi> · <span class="muted date" dir="${lang === 'ar' ? 'rtl' : 'ltr'}">${dateText(r.exam_date, lang)}</span></span></span><span class="score" dir="auto">${scoreText(t, r)}</span></a>
+  ${corrected}
+</li>`;
+}
+
 /** My results: the learner's own published results, and nothing about anyone else. */
 export function myResultsPage(t: Label, lang: Lang, space: SpaceView, results: OwnResult[]): Html {
   const body = html`<h1 id="results-title">${t('myResults')}</h1>
 <p class="muted" id="results-note">${t('resultsNote')}</p>
 ${results.length
-    ? html`<ol id="results" class="items">${results.map((r) => resultCard(t, space, r, 'link', lang))}</ol>`
+    ? html`<style>${raw(RCARDS_CSS)}</style><ol id="results" class="items rcards">${results.map((r) => myResultCard(t, lang, space, r))}</ol>`
     : html`<p id="results-none" class="card message">${t('resultsNone')}</p>`}`;
   return spacePage(t, lang, space, t('myResults'), body, { current: 'results', bar: true });
 }
